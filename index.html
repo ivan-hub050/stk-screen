@@ -162,12 +162,20 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
   .lv em{display:block;font-style:normal;font-size:11.5px;color:var(--muted)}
   .sz,.wall{margin:8px 0 0;font-size:12px;color:var(--muted)}
   .wall{color:var(--amber)}
+  .fit{font-family:var(--mono);font-weight:500;font-size:12px}
+  .fit.fits{color:var(--bull)}.fit.stretch{color:var(--amber)}.fit.unlikely{color:var(--bear)}
+  .money{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+  .money small{display:block;font-size:11px;color:var(--muted)}
+  .money b{font-size:14px;white-space:nowrap}
+  .money em{display:block;font-style:normal;font-size:11.5px;color:var(--muted);white-space:nowrap}
+  @media(max-width:420px){.money{grid-template-columns:repeat(2,minmax(0,1fr))}}
   #more{width:100%;margin-top:12px}
   </style>
   <section aria-label="Results">
     <div class="rhead">
       <h2>Ranked setups</h2>
-      <label class="check"><input type="checkbox" id="hide-earn"> Hide earnings within <span id="hide-earn-days">21</span> days</label>
+      <label class="check"><input type="checkbox" id="hide-earn"> Hide earnings within <span id="hide-earn-days">14</span> days</label>
+      <label class="check"><input type="checkbox" id="goal-only"> Only setups that fit my <span id="goal-only-pct">5</span>% goal</label>
       <span id="count"></span>
     </div>
     <div id="results"></div>
@@ -203,8 +211,9 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
       <label class="field"><span>Twelve Data API key</span><input type="password" id="td-key" autocomplete="off" spellcheck="false"></label>
       <label class="field"><span>Alpha Vantage API key <span class="muted">(earnings dates)</span></span><input type="password" id="av-key" autocomplete="off" spellcheck="false"><small id="earn-state"></small></label>
       <div class="grid2">
-        <label class="field"><span>Risk per trade ($)</span><input type="number" id="risk" min="0" step="10" inputmode="decimal"><small>Sets share counts</small></label>
-        <label class="field"><span>Swing window (days)</span><input type="number" id="window" min="1" step="1" inputmode="numeric"><small>Earnings inside it get flagged</small></label>
+        <label class="field"><span>Amount per trade ($)</span><input type="number" id="invest" min="0" step="500" inputmode="decimal"><small>Sets shares and dollar gain/loss</small></label>
+        <label class="field"><span>Goal per trade (%)</span><input type="number" id="goal" min="0.5" step="0.5" inputmode="decimal"><small>Checked against each stock's usual move</small></label>
+        <label class="field"><span>Holding period (trading days)</span><input type="number" id="hold" min="1" step="1" inputmode="numeric"><small>10 is about two weeks; earnings inside it get flagged</small></label>
         <label class="field"><span>Min price ($)</span><input type="number" id="min-price" min="0" step="1" inputmode="decimal"><small>Keeps penny stocks out</small></label>
         <label class="field"><span>Min daily $ volume ($M)</span><input type="number" id="min-dv" min="0" step="5" inputmode="decimal"><small>50-day average, for liquidity</small></label>
       </div>
@@ -234,7 +243,8 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
       <h3>Confidence and thesis</h3>
       <p>The big number on each card is confidence, not odds of profit. It blends the setup score with six checks: price vs the 50-day, the 50-day's direction, the last month's move, strength vs the S&amp;P, RSI not stretched, and the long-term trend (or, for reversals, whether the turn has started). It loses points for earnings inside your window, risk flags, a level sitting before the target, and mixed signals where the opposite trade scores almost as well. High is 70+, Medium 50–69. Results are sorted by confidence. The thesis is written from the same price data, so it knows nothing about news, guidance or the business.</p>
       <h3>Trade plan</h3>
-      <p>Entry is the last close. The stop sits 2 ATRs away, which gives the trade room for normal daily noise. The target is twice that distance, so 2:1 reward to risk. If the 50-day, 200-day or 52-week high/low sits between entry and target, the card names it, because price often stalls there. Shares = your risk per trade ÷ the distance to the stop.</p>
+      <p>Entry is the last close. The stop sits 2 ATRs away, which gives the trade room for normal daily noise. The target is twice that distance, so 2:1 reward to risk. If the 50-day, 200-day or 52-week high/low sits between entry and target, the card names it, because price often stalls there.</p>
+      <p>Shares = your amount per trade ÷ the entry price. The card shows the dollars you'd lose at the stop and make at your goal and at the target. "Usually moves" is the stock's daily range (ATR) scaled to your holding period, a rough guide to how far it typically travels. If that's at least your goal, the goal fits; within 70% of it, it's a stretch; below that, it's unlikely. Hitting the goal on single trades doesn't mean the whole account grows that fast: some trades hit the stop.
       <p>These are mechanical starting points, not advice. They don't know about news, guidance, debt or sector moves. Check the chart and the business before you size a trade. Shorts can lose more than you put in.</p>
     </div>
   </details>
@@ -449,7 +459,7 @@ const Engine = (() => {
 
   /* ATR-based plan: stop 2 ATR away, target at 2x the risk (2:1).
      Flags the nearest level between entry and target that could cap the move. */
-  function plan(m, side, riskDollars) {
+  function plan(m, side, invest, goalPct = 5, holdDays = 10) {
     const entry = m.price, a = m.atr, dir = side === 'long' ? 1 : -1;
     const stop = entry - dir * 2 * a;
     const risk = Math.abs(entry - stop);
@@ -460,9 +470,18 @@ const Engine = (() => {
       : [{ name: '200-day average', v: m.ma200 }, { name: '50-day average', v: m.ma50 }, { name: '52-week low', v: m.low52 }]
           .filter(x => x.v < entry * 0.995 && x.v > target).sort((x, y) => y.v - x.v);
     const wall = levels[0] || null;
-    const shares = risk > 0 ? Math.floor(riskDollars / risk) : 0;
+    const shares = entry > 0 ? Math.floor(invest / entry) : 0;
+    // Rough typical move over the holding period: daily range (ATR) scaled by the square root of time
+    const typicalMove = a / entry * Math.sqrt(holdDays) * 100;
+    const goalPrice = entry * (1 + dir * goalPct / 100);
     return {
       side, entry, stop, target, risk,
+      lossAtStop: shares * risk,
+      gainAtTarget: shares * Math.abs(target - entry),
+      goalPct, goalPrice, holdDays,
+      goalGain: shares * Math.abs(goalPrice - entry),
+      typicalMove,
+      goalFit: typicalMove >= goalPct ? 'fits' : typicalMove >= goalPct * 0.7 ? 'stretch' : 'unlikely',
       stopPct: (stop / entry - 1) * 100,
       targetPct: (target / entry - 1) * 100,
       wall,
@@ -507,6 +526,9 @@ const Engine = (() => {
     if (other && other[1].score >= score - 10) { pen += 10; cons.push(`Mixed signals: it also scores ${other[1].score} as a ${side === 'long' ? 'short' : 'long'} setup`); }
 
     const agree = pros.length / checks.length;
+    const goalLine = `Usually moves about ${p.typicalMove.toFixed(1)}% in ${p.holdDays} trading days`;
+    if (p.goalFit === 'fits') pros.push(`${goalLine}: room for your ${p.goalPct}% goal`);
+    else cons.push(`${goalLine}, so your ${p.goalPct}% goal is ${p.goalFit === 'stretch' ? 'a stretch' : 'unlikely'} in that time`);
     const conf = Math.round(clamp(score * 0.55 + agree * 45 - pen, 0, 100));
     const level = conf >= 70 ? 'High' : conf >= 50 ? 'Medium' : 'Low';
 
@@ -517,7 +539,7 @@ const Engine = (() => {
       downtrend: `${sym} is in a downtrend: ${pf(m.ytd)} YTD and ${pf(m.mom3m)} over 3 months, ${rs <= 0 ? `${(-rs).toFixed(1)} pts behind` : `${rs.toFixed(1)} pts ahead of`} the S&P, ${fromLow < 1 ? 'at' : `${fromLow.toFixed(0)}% above`} its 52-week low. The bet: weakness keeps attracting sellers.`,
       rollover: `${sym} is rolling over: ${pf(m.mom3m)} over 3 months${!above50 ? ' and now below its 50-day' : ''}, but still ${fromLow.toFixed(0)}% above its 52-week low. The bet: it gives back more of its earlier gains.`,
     }[lensKey];
-    const wrong = `It's wrong if it closes ${L ? 'below' : 'above'} $${$f(p.stop)} (${pf(p.stopPct)}). Target $${$f(p.target)} (${pf(p.targetPct)}).`;
+    const wrong = `It's wrong if it closes ${L ? 'below' : 'above'} $${$f(p.stop)} (${pf(p.stopPct)}). Target $${$f(p.target)} (${pf(p.targetPct)}); your ${p.goalPct}% goal is $${$f(p.goalPrice)}.`;
     return { conf, level, pros, cons, thesis: `${lead} ${wrong}` };
   }
 
@@ -593,10 +615,12 @@ const load = (k, d) => { try { return Object.assign(d, JSON.parse(localStorage.g
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } };
 
 const S = load('tscan.settings', {
-  tdKey: '', avKey: '', risk: 100, windowDays: 21, minPrice: 10, minDolVolM: 20,
+  tdKey: '', avKey: '', invest: 5000, goalPct: 5, holdDays: 10, goalOnly: false, minPrice: 10, minDolVolM: 20,
   universe: 'index', watch: [], lens: 'all', hideEarn: false,
 });
 if (S.lens === 'short') S.lens = 'rollover';          // renamed from the first version
+delete S.risk; delete S.windowDays;                   // replaced by invest / holdDays
+const earnWindow = () => Math.ceil(S.holdDays * 7 / 5); // trading days -> calendar days
 if (!LENS_INFO[S.lens]) S.lens = 'all';
 const C = load('tscan.cache', {
   data: {}, errors: {}, bench: null,
@@ -767,16 +791,17 @@ function rowsForLens() {
     if (m.price < S.minPrice || m.dollarVol < S.minDolVolM * 1e6) continue;
     const earnDate = C.earn.map[sym];
     const earnDays = earnDate ? Engine.daysUntil(earnDate) : null;
-    const earnSoon = earnDays !== null && earnDays >= 0 && earnDays <= S.windowDays;
+    const earnSoon = earnDays !== null && earnDays >= 0 && earnDays <= earnWindow();
     if (S.hideEarn && earnSoon) continue;
     const keys = S.lens === 'all' ? Object.keys(Engine.LENSES) : [S.lens];
     let best = null;
     for (const k of keys) {
       const r = Engine.LENSES[k].score(m, C.bench);
-      const plan = Engine.plan(m, Engine.LENSES[k].side, S.risk);
+      const plan = Engine.plan(m, Engine.LENSES[k].side, S.invest, S.goalPct, S.holdDays);
       const a = Engine.assess(sym, m, C.bench, k, plan, { earnSoon, earnDays });
       if (!best || a.conf > best.a.conf || (a.conf === best.a.conf && r.score > best.score)) best = { ...r, lens: k, plan, a };
     }
+    if (S.goalOnly && best.plan.goalFit !== 'fits') continue;
     out.push({ sym, m, score: best.score, tags: best.tags, lens: best.lens, earnDate, earnDays, earnSoon, plan: best.plan, a: best.a });
   }
   return out.sort((x, y) => y.a.conf - x.a.conf || y.score - x.score);
@@ -801,7 +826,7 @@ function card(r) {
   const sideWord = p.side === 'long' ? 'Long' : 'Short';
   const wallLine = p.wall
     ? `<p class="wall">${esc(p.wall.name)} at $${money(p.wall.v)} sits before the target — only ${p.rrToWall.toFixed(1)}:1 to there.</p>` : '';
-  const earnLine = r.earnDate && !r.earnSoon ? `<span class="muted">Next earnings ${esc(niceDate(r.earnDate))}</span>` : '';
+  const earnLine = r.earnDate && !r.earnSoon ? `Next earnings ${esc(niceDate(r.earnDate))}` : '';
   return `
   <article class="card" data-sym="${esc(sym)}">
     <header class="ch">
@@ -836,13 +861,20 @@ function card(r) {
     </div>
     <p class="mas muted">50-day $${money(m.ma50)} ${m.ma50Slope >= 0 ? 'rising' : 'falling'} · 200-day $${money(m.ma200)} · ATR $${m.atr.toFixed(2)}</p>
     <div class="plan ${p.side}">
-      <div class="pt"><span>${sideWord} plan · ${esc(LENS_INFO[r.lens].label)}</span>${earnLine}</div>
+      <div class="pt"><span>${sideWord} plan · ${esc(LENS_INFO[r.lens].label)}</span><span class="fit ${p.goalFit}">${p.goalFit === 'fits' ? `${p.goalPct}% goal fits` : p.goalFit === 'stretch' ? `${p.goalPct}% goal is a stretch` : `${p.goalPct}% goal unlikely`}</span></div>
+      ${earnLine ? `<p class="sz">${earnLine}</p>` : ''}
       <div class="lv">
         <div><small>Entry</small><b>$${money(p.entry)}</b></div>
         <div><small>Stop</small><b class="dn">$${money(p.stop)}</b><em>${pct(p.stopPct)}</em></div>
         <div><small>Target</small><b class="up">$${money(p.target)}</b><em>${pct(p.targetPct)}</em></div>
       </div>
-      <p class="sz">${p.shares > 0 ? `${p.shares} share${p.shares === 1 ? '' : 's'} ($${money(p.size)}) risks $${money(S.risk)} at the stop` : `Stop is wider than your $${money(S.risk)} risk — skip or size up`} · 2:1 reward to risk</p>
+      ${p.shares > 0 ? `<div class="money">
+        <div><small>${p.side === 'long' ? 'Buy' : 'Short'}</small><b>${p.shares} sh</b><em>$${money(p.size)}</em></div>
+        <div><small>At the stop</small><b class="dn">−$${money(p.lossAtStop)}</b><em>${pct(-Math.abs(p.stopPct))}</em></div>
+        <div><small>At ${p.goalPct}% goal</small><b class="up">+$${money(p.goalGain)}</b><em>$${money(p.goalPrice)}</em></div>
+        <div><small>At target</small><b class="up">+$${money(p.gainAtTarget)}</b><em>${pct(Math.abs(p.targetPct))}</em></div>
+      </div>` : `<p class="sz">One share costs more than your $${money(S.invest)} per trade.</p>`}
+      <p class="sz">Usually moves about ${p.typicalMove.toFixed(1)}% in ${p.holdDays} trading days · 2:1 reward to risk</p>
       ${wallLine}
     </div>
   </article>`;
@@ -869,9 +901,9 @@ function render() {
   // status
   const have = Object.keys(C.data).length;
   const status = C.bench
-    ? `<b>${have.toLocaleString()}</b> stocks scanned · prices through <b>${esc(niceDate(C.bench.date))}</b> close · S&amp;P 500 <b class="${tone(C.bench.ytd)}">${pct(C.bench.ytd)}</b> YTD`
+    ? `<b>${have.toLocaleString()}</b> stocks scanned · prices through <b>${esc(niceDate(C.bench.date))}</b> ${C.bench.date === localDay() && marketOpenNow() ? '(day not finished)' : 'close'} · S&amp;P 500 <b class="${tone(C.bench.ytd)}">${pct(C.bench.ytd)}</b> YTD`
     : 'No scan yet. Add your key in Setup, then tap Scan.';
-  $('#status').innerHTML = status + (marketOpenNow() && !scanning ? '<br><span class="muted">Market’s open, so today’s bar is still forming. Numbers settle after the 1 pm Pacific close.</span>' : '');
+  $('#status').innerHTML = status + (marketOpenNow() ? '<br><span class="muted">Market’s open, so today’s bar is still forming. Numbers settle after the 1 pm Pacific close.</span>' : '');
 
   // scan controls
   const list = targetList();
@@ -897,7 +929,9 @@ function render() {
   document.querySelectorAll('[data-lens]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lens === S.lens)));
   $('#lens-blurb').textContent = LENS_INFO[S.lens].blurb;
   $('#hide-earn').checked = S.hideEarn;
-  $('#hide-earn-days').textContent = S.windowDays;
+  $('#hide-earn-days').textContent = earnWindow();
+  $('#goal-only').checked = S.goalOnly;
+  $('#goal-only-pct').textContent = S.goalPct;
 
   // results
   const rows = rowsForLens();
@@ -915,7 +949,7 @@ function render() {
 
   // setup fields
   $('#td-key').value = S.tdKey; $('#av-key').value = S.avKey;
-  $('#risk').value = S.risk; $('#window').value = S.windowDays;
+  $('#invest').value = S.invest; $('#goal').value = S.goalPct; $('#hold').value = S.holdDays;
   $('#min-price').value = S.minPrice; $('#min-dv').value = S.minDolVolM;
   $('#watch').value = document.activeElement === $('#watch') ? $('#watch').value : S.watch.join(' ');
   $('#earn-state').textContent = S.avKey
@@ -929,8 +963,10 @@ function openPanel(id) { const el = document.getElementById(id); if (el) { el.op
 const num = (el, d) => { const v = parseFloat(el.value); return isFinite(v) && v >= 0 ? v : d; };
 $('#td-key').addEventListener('change', e => { S.tdKey = e.target.value.trim(); saveS(); render(); });
 $('#av-key').addEventListener('change', e => { S.avKey = e.target.value.trim(); C.earn.day = ''; saveS(); saveC(); render(); });
-$('#risk').addEventListener('change', e => { S.risk = num(e.target, 100); saveS(); render(); });
-$('#window').addEventListener('change', e => { S.windowDays = Math.round(num(e.target, 21)); saveS(); render(); });
+$('#invest').addEventListener('change', e => { S.invest = num(e.target, 5000); saveS(); render(); });
+$('#goal').addEventListener('change', e => { S.goalPct = num(e.target, 5) || 5; saveS(); render(); });
+$('#hold').addEventListener('change', e => { S.holdDays = Math.max(1, Math.round(num(e.target, 10))); saveS(); render(); });
+$('#goal-only').addEventListener('change', e => { S.goalOnly = e.target.checked; saveS(); render(); });
 $('#min-price').addEventListener('change', e => { S.minPrice = num(e.target, 10); saveS(); render(); });
 $('#min-dv').addEventListener('change', e => { S.minDolVolM = num(e.target, 20); saveS(); render(); });
 $('#watch').addEventListener('change', e => {
