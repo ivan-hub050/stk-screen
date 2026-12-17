@@ -45,6 +45,9 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
 .note button{background:none;border:0;color:var(--muted);font-size:20px;line-height:1;min-width:32px;min-height:32px;cursor:pointer}
 
 /* lenses */
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:0;margin-top:18px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.modes button{min-height:46px;border:0;background:var(--panel);color:var(--muted);font-family:var(--disp);font-weight:700;font-size:15.5px;cursor:pointer}
+.modes button[aria-pressed=true]{background:var(--amber);color:#0B0E13}
 .lenses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:18px;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
 .lenses button{min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-family:var(--disp);font-weight:600;font-size:15px;cursor:pointer}
 .lenses button[aria-pressed=true]{background:var(--ink);color:#0B0E13}
@@ -78,6 +81,12 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
 
   <div id="notes" aria-live="polite"></div>
 
+  <nav class="modes" aria-label="Mode">
+    <button data-mode="swing" aria-pressed="true">Swing setups</button>
+    <button data-mode="day" aria-pressed="false">Day movers</button>
+  </nav>
+
+  <div id="swing-view">
   <nav class="lenses" aria-label="Setup type">
     <button data-lens="all" aria-pressed="true" class="wide">All setups</button>
     <button data-lens="momentum" aria-pressed="false">▲ Up momentum</button>
@@ -181,6 +190,37 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
     <div id="results"></div>
     <button class="btn" id="more" hidden></button>
   </section>
+  </div>
+
+  <style>
+  .day-ctl{margin-top:16px;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+  .day-ctl p{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
+  .seg{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+  .seg button{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:transparent;font-family:var(--disp);font-weight:600;font-size:13.5px;cursor:pointer;color:var(--muted)}
+  .seg button[aria-pressed=true]{border-color:var(--amber);color:var(--ink)}
+  .news{margin:10px 0 0;padding:8px 10px;border-left:2px solid var(--amber);background:var(--sunk);border-radius:0 8px 8px 0;font-size:12.5px}
+  .news small{display:block;color:var(--muted);margin-top:2px}
+  .day-rng{position:relative;height:6px;border-radius:4px;background:var(--line);margin-top:5px}
+  .day-rng .vw{position:absolute;top:-4px;width:2px;height:14px;margin-left:-1px;background:var(--amber)}
+  </style>
+  <div id="day-view" hidden>
+    <section class="day-ctl" aria-label="Day movers">
+      <div class="scan-row" style="margin-top:0">
+        <button class="btn primary" id="movers-btn">Load today’s movers</button>
+        <span id="movers-at" class="muted" style="font-size:12.5px"></span>
+      </div>
+      <p>Top 50 S&amp;P 500 and Nasdaq-100 stocks by today’s move, ranked by how well they set up for a day trade. Prices run 15 minutes behind, so check the live quote in your broker before you enter.</p>
+      <div class="seg" role="group" aria-label="Direction">
+        <button data-daydir="all" aria-pressed="true">All</button>
+        <button data-daydir="up" aria-pressed="false">▲ Up</button>
+        <button data-daydir="down" aria-pressed="false">▼ Down</button>
+        <button data-daysort="conf" aria-pressed="true">Best setups first</button>
+        <button data-daysort="move" aria-pressed="false">Biggest moves first</button>
+      </div>
+    </section>
+    <div class="rhead"><h2>Today’s movers</h2><span id="day-count"></span></div>
+    <div id="day-results"></div>
+  </div>
 
   <style>
   details.panel{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
@@ -204,11 +244,14 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
     <summary>Setup</summary>
     <div class="pb">
       <ol class="steps">
-        <li>Get a free API key at <a href="https://twelvedata.com" target="_blank" rel="noopener">twelvedata.com</a> and paste it below. It supplies the price history.</li>
-        <li>Optional: get a free key at <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">alphavantage.co</a> for earnings dates.</li>
-        <li>Tap Scan. Keys stay in this browser only.</li>
+        <li>Fastest: open a free account at <a href="https://alpaca.markets" target="_blank" rel="noopener">alpaca.markets</a> (paper trading is enough) and generate an API Key ID and Secret. Full scans take about a minute and Day movers work.</li>
+        <li>Or use a free <a href="https://twelvedata.com" target="_blank" rel="noopener">Twelve Data</a> key: swing scans only, about 80 minutes for the full list.</li>
+        <li>Optional: a free <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">Alpha Vantage</a> key adds earnings dates.</li>
+        <li>Keys stay in this browser only.</li>
       </ol>
-      <label class="field"><span>Twelve Data API key</span><input type="password" id="td-key" autocomplete="off" spellcheck="false"></label>
+      <label class="field"><span>Alpaca API Key ID</span><input type="password" id="ap-key" autocomplete="off" spellcheck="false"></label>
+      <label class="field"><span>Alpaca Secret Key</span><input type="password" id="ap-secret" autocomplete="off" spellcheck="false"><small id="ap-state"></small></label>
+      <label class="field"><span>Twelve Data API key <span class="muted">(backup)</span></span><input type="password" id="td-key" autocomplete="off" spellcheck="false"></label>
       <label class="field"><span>Alpha Vantage API key <span class="muted">(earnings dates)</span></span><input type="password" id="av-key" autocomplete="off" spellcheck="false"><small id="earn-state"></small></label>
       <div class="grid2">
         <label class="field"><span>Amount per trade ($)</span><input type="number" id="invest" min="0" step="500" inputmode="decimal"><small>Sets shares and dollar gain/loss</small></label>
@@ -245,6 +288,8 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
       <h3>Trade plan</h3>
       <p>Entry is the last close. The stop sits 2 ATRs away, which gives the trade room for normal daily noise. The target is twice that distance, so 2:1 reward to risk. If the 50-day, 200-day or 52-week high/low sits between entry and target, the card names it, because price often stalls there.</p>
       <p>Shares = your amount per trade ÷ the entry price. The card shows the dollars you'd lose at the stop and make at your goal and at the target. "Usually moves" is the stock's daily range (ATR) scaled to your holding period, a rough guide to how far it typically travels. If that's at least your goal, the goal fits; within 70% of it, it's a stretch; below that, it's unlikely. Hitting the goal on single trades doesn't mean the whole account grows that fast: some trades hit the stop.
+      <h3>Day movers</h3>
+      <p>The 50 biggest movers today, both directions, ranked by six checks: a move of 2%+; volume at 1.5x+ its normal pace for this time of day; holding near the day's high (long) or low (short); on the right side of VWAP, the average price paid today; not already past 1.5x its usual daily range; and moving with its daily trend (needs a swing scan). Points come off if it's stretched far from VWAP. The stop sits just past VWAP, 0.3–0.75 of a usual day's range away; the target is twice that. Every day trade closes by the bell.</p>
       <p>These are mechanical starting points, not advice. They don't know about news, guidance, debt or sector moves. Check the chart and the business before you size a trade. Shorts can lose more than you put in.</p>
     </div>
   </details>
@@ -543,6 +588,80 @@ const Engine = (() => {
     return { conf, level, pros, cons, thesis: `${lead} ${wrong}` };
   }
 
+  /* ---------- Day trading ----------
+     snap: Alpaca snapshot {latestTrade:{p}, dailyBar:{o,h,l,c,v,vw,t}, prevDailyBar:{c,h,l,v}}
+     ref:  the stock's swing metrics if scanned (gives ATR, 50-day volume and trend); may be null
+     elapsed: fraction of today's session the data covers (0-1) */
+  function dayMetrics(snap, ref, elapsed) {
+    const d = snap && snap.dailyBar, p = snap && snap.prevDailyBar;
+    if (!d || !p || !(p.c > 0) || !(d.c > 0)) throw new Error('no daily bars in snapshot');
+    const last = (snap.latestTrade && snap.latestTrade.p) || d.c;
+    const hi = Math.max(d.h, last), lo = Math.min(d.l, last), range = hi - lo;
+    const atr = ref && ref.atr > 0 ? ref.atr : Math.max(range, p.h - p.l);
+    const base = ref && ref.avgVol > 0 ? ref.avgVol : p.v;
+    return {
+      last, prev: p.c, open: d.o, hi, lo,
+      change: (last / p.c - 1) * 100,
+      gap: (d.o / p.c - 1) * 100,
+      vwap: d.vw > 0 ? d.vw : (hi + lo + last) / 3,
+      posInDay: range > 0 ? (last - lo) / range : 0.5,
+      atr, rangeUsed: atr > 0 ? range / atr : 1,
+      vol: d.v, rvol: base > 0 ? d.v / (base * Math.max(elapsed, 0.05)) : 1,
+      rvolBase: ref && ref.avgVol > 0 ? '50-day average' : 'yesterday',
+      dollarVol: (ref && ref.dollarVol) || p.v * p.c,
+      trend: ref ? (ref.price > ref.ma50 && ref.ma50 > ref.ma200 ? 1 : ref.price < ref.ma50 && ref.ma50 < ref.ma200 ? -1 : 0) : null,
+      date: String(d.t || '').slice(0, 10),
+    };
+  }
+
+  // Day plan: stop just past VWAP (0.3-0.75 of a day's range away), target 2x that, close by the bell
+  function dayPlan(dm, invest, goalPct = 1) {
+    const side = dm.change >= 0 ? 'long' : 'short', dir = side === 'long' ? 1 : -1;
+    const stopDist = clamp(dir * (dm.last - dm.vwap) + 0.1 * dm.atr, 0.3 * dm.atr, 0.75 * dm.atr);
+    const entry = dm.last, stop = entry - dir * stopDist, target = entry + dir * 2 * stopDist;
+    const shares = entry > 0 ? Math.floor(invest / entry) : 0;
+    const goalPrice = entry * (1 + dir * goalPct / 100);
+    const edge = side === 'long' ? dm.hi : dm.lo;
+    const wall = dir * (edge - entry) > entry * 0.002 && dir * (target - edge) > 0 ? { name: side === 'long' ? "Day's high" : "Day's low", v: edge } : null;
+    return {
+      side, entry, stop, target, risk: stopDist,
+      stopPct: (stop / entry - 1) * 100, targetPct: (target / entry - 1) * 100,
+      shares, size: shares * entry,
+      lossAtStop: shares * stopDist, gainAtTarget: shares * 2 * stopDist,
+      goalPct, goalPrice, goalGain: shares * Math.abs(goalPrice - entry),
+      goalFit: Math.abs(target / entry - 1) * 100 >= goalPct ? 'fits' : 'stretch',
+      wall,
+    };
+  }
+
+  function dayAssess(sym, dm, p) {
+    const L = p.side === 'long', dir = L ? 1 : -1, up = L ? 'up' : 'down';
+    const mv = Math.abs(dm.change);
+    const checks = [
+      [mv >= 2, `${up} ${mv.toFixed(1)}% today, a real move`, `only ${up} ${mv.toFixed(1)}% today, a small move`],
+      [dm.rvol >= 1.5, `${dm.rvol.toFixed(1)}x normal volume: big players are active`, `${dm.rvol.toFixed(1)}x normal volume: the move may lack fuel`],
+      [L ? dm.posInDay >= 0.7 : dm.posInDay <= 0.3, L ? "Holding near the day's high" : "Holding near the day's low",
+        `${L ? 'Faded from the high' : 'Bounced off the low'}: now ${Math.round(dm.posInDay * 100)}% of the way up the day's range`],
+      [dir * (dm.last - dm.vwap) > 0, `${L ? 'Above' : 'Below'} VWAP ($${$f(dm.vwap)}): ${L ? 'buyers' : 'sellers'} in control`, `${L ? 'Below' : 'Above'} VWAP ($${$f(dm.vwap)}): ${L ? 'buyers' : 'sellers'} not in control`],
+      [dm.rangeUsed <= 1.5, `Used ${dm.rangeUsed.toFixed(1)}x its usual daily range: room left`, `Already moved ${dm.rangeUsed.toFixed(1)}x its usual daily range: much of the move may be done`],
+    ];
+    if (dm.trend !== null) checks.push([dm.trend === dir, `Moving with its daily ${L ? 'uptrend' : 'downtrend'}`, dm.trend === -dir ? `Moving against its daily ${L ? 'downtrend' : 'uptrend'}` : 'No clear daily trend behind it']);
+    const pros = checks.filter(c => c[0]).map(c => c[1][0].toUpperCase() + c[1].slice(1));
+    const cons = checks.filter(c => !c[0]).map(c => c[2][0].toUpperCase() + c[2].slice(1));
+    let pen = 0;
+    const stretch = dir * (dm.last - dm.vwap) / dm.atr;
+    if (stretch > 0.75) { pen += 10; cons.push(`Stretched ${stretch.toFixed(1)} day-ranges ${L ? 'above' : 'below'} VWAP: chase risk`); }
+    if (p.wall) cons.push(`${p.wall.name} at $${$f(p.wall.v)} sits before the target, so it needs a breakout`);
+    const agree = pros.length / checks.length;
+    const conf = Math.round(clamp(agree * 85 + clamp(mv / 6, 0, 1) * 15 - pen, 0, 100));
+    const level = conf >= 70 ? 'High' : conf >= 50 ? 'Medium' : 'Low';
+    const gapTxt = Math.abs(dm.gap) >= 1 ? `, after gapping ${dm.gap > 0 ? 'up' : 'down'} ${Math.abs(dm.gap).toFixed(1)}% at the open` : '';
+    const where = dm.posInDay >= 0.7 ? "near the day's high" : dm.posInDay <= 0.3 ? "near the day's low" : 'in the middle of its range';
+    const thesis = `${sym} is ${up} ${mv.toFixed(1)}% on ${dm.rvol.toFixed(1)}x normal volume${gapTxt}, trading ${dm.last > dm.vwap ? 'above' : 'below'} VWAP and ${where}. ` +
+      `The bet: ${L ? 'buyers' : 'sellers'} stay in control into the close. Wrong ${L ? 'below' : 'above'} $${$f(p.stop)}; target $${$f(p.target)}; your ${p.goalPct}% goal is $${$f(p.goalPrice)}. Close it by the bell either way.`;
+    return { conf, level, pros, cons, thesis };
+  }
+
   // Calendar days from local today to a 'YYYY-MM-DD' date
   function daysUntil(dateStr, today = new Date()) {
     const [y, mo, d] = dateStr.split('-').map(Number);
@@ -574,7 +693,7 @@ const Engine = (() => {
     return rows;
   }
 
-  return { rsi, atr, metrics, momentum, turnaround, downtrend, short, rollover: short, LENSES, plan, assess, daysUntil, parseCSV, rangePos, clamp };
+  return { rsi, atr, metrics, momentum, turnaround, downtrend, short, rollover: short, LENSES, plan, assess, dayMetrics, dayPlan, dayAssess, daysUntil, parseCSV, rangePos, clamp };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
 
@@ -616,7 +735,7 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 
 const S = load('tscan.settings', {
   tdKey: '', avKey: '', invest: 5000, goalPct: 5, holdDays: 10, goalOnly: false, minPrice: 10, minDolVolM: 20,
-  universe: 'index', watch: [], lens: 'all', hideEarn: false,
+  universe: 'index', watch: [], lens: 'all', hideEarn: false, apKey: '', apSecret: '', mode: 'swing', dayDir: 'all', daySort: 'conf',
 });
 if (S.lens === 'short') S.lens = 'rollover';          // renamed from the first version
 delete S.risk; delete S.windowDays;                   // replaced by invest / holdDays
@@ -625,6 +744,7 @@ if (!LENS_INFO[S.lens]) S.lens = 'all';
 const C = load('tscan.cache', {
   data: {}, errors: {}, bench: null,
   earn: { day: '', map: {} }, uni: { day: '', list: [], meta: {}, source: '' }, credits: { day: '', n: 0 },
+  day: { at: 0, elapsed: 1, rows: {}, news: {} },
 });
 const saveS = () => save('tscan.settings', S);
 const saveC = () => save('tscan.cache', C);
@@ -719,23 +839,54 @@ function targetList() {
   return S.universe === 'watch' ? S.watch.slice() : C.uni.list.slice();
 }
 
+function store(sym, m, today) {
+  if (sym === 'SPY') C.bench = { ytd: m.ytd, mom3m: m.mom3m, date: m.date, fetched: today };
+  else { C.data[sym] = { m, fetched: today }; delete C.errors[sym]; }
+}
+function storeErr(sym, msg, today) { if (sym !== 'SPY') C.errors[sym] = { m: String(msg).slice(0, 120), d: today }; }
+const haveAlpaca = () => !!(S.apKey && S.apSecret);
+
 async function scan(force) {
   if (scanning) return;
-  if (!S.tdKey) { openPanel('setup'); note('Add your free Twelve Data key first.', 'warn'); return; }
+  if (!haveAlpaca() && !S.tdKey) { openPanel('setup'); note('Add your free Alpaca keys (fastest) or a Twelve Data key in Setup first.', 'warn'); return; }
   scanning = true; stopAsked = false; clearNotes(); render();
   try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
+  try {
+    await ensureUniverse();
+    await fetchEarnings();
+    const today = localDay();
+    const failedToday = s => C.errors[s] && C.errors[s].d === today;
+    const pending = () => {
+      const t = targetList().filter(s => s !== 'SPY').filter(s => force || ((!C.data[s] || C.data[s].fetched !== today) && !failedToday(s)));
+      if (!C.bench || C.bench.fetched !== today || force) t.unshift('SPY');
+      return t;
+    };
+    let todo = pending();
+    if (!todo.length) note('Everything is already up to date for today.', 'ok');
+    prog = { done: 0, total: todo.length, last: '' };
+    render();
+    if (todo.length && haveAlpaca()) {
+      try { await scanAlpaca(todo, today); todo = []; }
+      catch (e) {
+        note(`Alpaca: ${e.message}`, 'error');
+        if (e.kind === 'key') openPanel('setup');
+        if (S.tdKey && (e.kind === 'network' || e.kind === 'key')) {
+          force = false; todo = pending();
+          note('Using Twelve Data for this scan instead (slower).', 'warn');
+          prog = { done: 0, total: todo.length, last: '' };
+        } else todo = [];
+      }
+    }
+    if (todo.length && S.tdKey) await scanTwelve(todo, today);
+  } finally {
+    scanning = false; prog = null;
+    try { await wake?.release(); } catch { /* already released */ }
+    render();
+  }
+}
 
-  await ensureUniverse();
-  await fetchEarnings();
-  const today = localDay();
-  const list = targetList().filter(s => s !== 'SPY');
-  const failedToday = s => C.errors[s] && C.errors[s].d === today;
-  const todo = list.filter(s => force || ((!C.data[s] || C.data[s].fetched !== today) && !failedToday(s)));
-  if (!C.bench || C.bench.fetched !== today || force) todo.unshift('SPY');
-  if (!todo.length) note('Everything is already up to date for today.', 'ok');
-
-  prog = { done: 0, total: todo.length, last: '' };
-  render();
+/* Twelve Data: 8 symbols a minute on the free plan */
+async function scanTwelve(todo, today) {
   let i = 0;
   while (i < todo.length && !stopAsked) {
     if (creditsLeft() < 1) { note('You’ve used today’s 800 free Twelve Data credits. They reset at midnight UTC (4 pm Pacific). Tap Scan again after that to pick up where you left off.', 'warn'); break; }
@@ -756,22 +907,106 @@ async function scan(force) {
       const r = payload[sym];
       try {
         if (!r || r.status === 'error' || !r.values) throw new Error(r?.message || 'no data');
-        const m = Engine.metrics(toBars(r.values));
-        if (sym === 'SPY') C.bench = { ytd: m.ytd, mom3m: m.mom3m, date: m.date, fetched: today };
-        else { C.data[sym] = { m, fetched: today }; delete C.errors[sym]; }
-      } catch (err) {
-        if (sym !== 'SPY') C.errors[sym] = { m: String(err.message).slice(0, 120), d: today };
-      }
+        store(sym, Engine.metrics(toBars(r.values)), today);
+      } catch (err) { storeErr(sym, err.message, today); }
     }
     i += chunk.length;
-    prog.done = i;
-    prog.last = chunk[chunk.length - 1];
+    prog.done = i; prog.last = chunk[chunk.length - 1];
     saveC(); render();
     if (i < todo.length && !stopAsked) await waitOut(61000 - (Date.now() - t0));
   }
-  scanning = false; prog = null;
-  try { await wake?.release(); } catch { /* already released */ }
-  render();
+}
+
+/* Alpaca: free plan gives full-market (SIP) bars older than 15 minutes, many symbols per request */
+async function alpaca(path, params) {
+  const url = `https://data.alpaca.markets${path}?${new URLSearchParams(params)}`;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let res;
+    try {
+      res = await fetch(url, { headers: { 'APCA-API-KEY-ID': S.apKey, 'APCA-API-SECRET-KEY': S.apSecret } });
+    } catch {
+      const e = new Error('couldn’t reach Alpaca from this page. Check your connection; if it keeps happening, your browser may be blocking it.');
+      e.kind = 'network'; throw e;
+    }
+    if (res.status === 429) { await waitOut(61000); if (stopAsked) break; continue; }
+    if (res.status === 401 || res.status === 403) { const e = new Error('it didn’t accept those keys. Check the Key ID and Secret in Setup.'); e.kind = 'key'; throw e; }
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) { const e = new Error(j.message || `error ${res.status}`); e.kind = 'other'; throw e; }
+    return j;
+  }
+  const e = new Error('rate limited; try again in a minute.'); e.kind = 'other'; throw e;
+}
+
+async function scanAlpaca(todo, today) {
+  const start = localDay(new Date(Date.now() - 440 * 864e5));
+  const end = new Date(Date.now() - 16 * 60e3).toISOString(); // free plan: full-market data must be 15+ min old
+  for (let i = 0; i < todo.length && !stopAsked; i += 100) {
+    const chunk = todo.slice(i, i + 100);
+    const bars = {};
+    let token = null;
+    do {
+      const params = { symbols: chunk.join(','), timeframe: '1Day', start, end, limit: 10000, adjustment: 'all', feed: 'sip' };
+      if (token) params.page_token = token;
+      const j = await alpaca('/v2/stocks/bars', params);
+      for (const [s, arr] of Object.entries(j.bars || {})) (bars[s] = bars[s] || []).push(...arr);
+      token = j.next_page_token;
+      await sleep(320); // stay well under 200 requests a minute
+    } while (token && !stopAsked);
+    if (stopAsked) break;
+    for (const sym of chunk) {
+      try {
+        const arr = bars[sym];
+        if (!arr || !arr.length) throw new Error('no data from Alpaca');
+        store(sym, Engine.metrics(arr.map(b => ({ d: String(b.t).slice(0, 10), o: b.o, h: b.h, l: b.l, c: b.c, v: b.v }))), today);
+      } catch (err) { storeErr(sym, err.message, today); }
+    }
+    prog.done = Math.min(todo.length, i + chunk.length); prog.last = chunk[chunk.length - 1];
+    saveC(); render();
+  }
+}
+
+/* ---------- day movers (Alpaca snapshots, 15-min delayed full market) ---------- */
+let moversBusy = false;
+function sessionElapsed() {
+  const ny = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
+  const mins = ny.getHours() * 60 + ny.getMinutes() - 15 - 570; // data runs 15 minutes behind
+  const dow = ny.getDay();
+  if (dow === 0 || dow === 6 || mins >= 390 || mins < 0) return 1; // closed: treat the last session as complete
+  return Math.max(mins, 5) / 390;
+}
+
+async function loadMovers() {
+  if (moversBusy) return;
+  if (!haveAlpaca()) { openPanel('setup'); note('Day movers need your free Alpaca keys. Add them in Setup.', 'warn'); return; }
+  moversBusy = true; clearNotes(); render();
+  try {
+    await ensureUniverse();
+    const syms = C.uni.list.slice();
+    const elapsed = sessionElapsed();
+    const rows = {};
+    for (let i = 0; i < syms.length; i += 200) {
+      const j = await alpaca('/v2/stocks/snapshots', { symbols: syms.slice(i, i + 200).join(','), feed: 'delayed_sip' });
+      const snaps = j.snapshots || j;
+      for (const [sym, snap] of Object.entries(snaps)) {
+        try { rows[sym] = Engine.dayMetrics(snap, C.data[sym] ? C.data[sym].m : null, elapsed); } catch { /* no bars for this one */ }
+      }
+    }
+    const top = Object.entries(rows)
+      .filter(([, d]) => d.last >= S.minPrice && d.dollarVol >= S.minDolVolM * 1e6)
+      .sort((a, b) => Math.abs(b[1].change) - Math.abs(a[1].change)).slice(0, 50);
+    C.day = { at: Date.now(), elapsed, rows: Object.fromEntries(top), news: {} };
+    saveC(); render();
+    try {
+      const n = await alpaca('/v1beta1/news', { symbols: top.map(t => t[0]).join(','), limit: 50, sort: 'desc', start: new Date(Date.now() - 36 * 3600e3).toISOString() });
+      for (const item of n.news || []) for (const s of item.symbols || []) {
+        if (C.day.rows[s] && !C.day.news[s]) C.day.news[s] = { h: String(item.headline || '').slice(0, 220), t: item.created_at, src: item.source || '' };
+      }
+      saveC();
+    } catch { /* headlines are a bonus */ }
+  } catch (e) {
+    note(`Alpaca: ${e.message}`, 'error');
+    if (e.kind === 'key') openPanel('setup');
+  } finally { moversBusy = false; render(); }
 }
 
 async function waitOut(ms) {
@@ -913,8 +1148,10 @@ function render() {
   $('#uni-watch-n').textContent = `${S.watch.length} stock${S.watch.length === 1 ? '' : 's'}`;
   const stale = list.filter(s => (!C.data[s] || C.data[s].fetched !== localDay()) && !(C.errors[s] && C.errors[s].d === localDay())).length;
   $('#scan-eta').textContent = scanning ? '' :
+    !list.length && S.universe === 'index' ? (haveAlpaca() ? 'About 600 stocks · about 1 min with Alpaca' : 'About 600 stocks · about 80 min on Twelve Data') :
     stale === 0 && list.length ? 'All up to date for today.' :
-    `${stale.toLocaleString()} to fetch · about ${Math.ceil((stale + 1) / BATCH)} min${stale > creditsLeft() ? ` · only ${creditsLeft()} free credits left today` : ''}`;
+    haveAlpaca() ? `${stale.toLocaleString()} to fetch · about ${Math.max(1, Math.ceil(stale / 300))} min with Alpaca`
+    : `${stale.toLocaleString()} to fetch · about ${Math.ceil((stale + 1) / BATCH)} min${stale > creditsLeft() ? ` · only ${creditsLeft()} free credits left today` : ''}`;
   $('#scan-btn').hidden = scanning;
   $('#stop-btn').hidden = !scanning;
   $('#rescan').hidden = scanning || !have;
@@ -922,7 +1159,7 @@ function render() {
   if (prog) {
     const left = prog.total - prog.done;
     $('#prog-bar').style.width = `${prog.total ? prog.done / prog.total * 100 : 0}%`;
-    $('#prog-text').textContent = `${prog.done} of ${prog.total}${prog.last ? ` · last: ${prog.last}` : ''} · about ${Math.ceil(left / BATCH)} min left · keep this screen open`;
+    $('#prog-text').textContent = `${prog.done} of ${prog.total}${prog.last ? ` · last: ${prog.last}` : ''} · ${haveAlpaca() ? 'should take about a minute' : `about ${Math.ceil(left / BATCH)} min left`} · keep this screen open`;
   }
 
   // lens tabs
@@ -949,6 +1186,9 @@ function render() {
 
   // setup fields
   $('#td-key').value = S.tdKey; $('#av-key').value = S.avKey;
+  $('#ap-key').value = S.apKey; $('#ap-secret').value = S.apSecret;
+  $('#ap-state').textContent = haveAlpaca() ? 'Alpaca is set: fast scans and Day movers are on.' : 'Add both to turn on fast scans and Day movers.';
+  renderDay();
   $('#invest').value = S.invest; $('#goal').value = S.goalPct; $('#hold').value = S.holdDays;
   $('#min-price').value = S.minPrice; $('#min-dv').value = S.minDolVolM;
   $('#watch').value = document.activeElement === $('#watch') ? $('#watch').value : S.watch.join(' ');
@@ -957,11 +1197,115 @@ function render() {
     : 'Without this key, earnings dates aren’t flagged.';
 }
 
+
+/* ---------- day movers render ---------- */
+function dayCard(sym, dm, news) {
+  const p = Engine.dayPlan(dm, S.invest, S.goalPct);
+  const a = Engine.dayAssess(sym, dm, p);
+  const meta = C.uni.meta[sym] || {};
+  const starred = S.watch.includes(sym);
+  const tags = [];
+  if (dm.rvol >= 1.5) tags.push({ t: `${dm.rvol.toFixed(1)}x volume`, k: 'good' });
+  if (Math.abs(dm.gap) >= 2) tags.push({ t: `Gap ${dm.gap > 0 ? 'up' : 'down'} ${Math.abs(dm.gap).toFixed(1)}%`, k: 'watch' });
+  if (dm.posInDay >= 0.85) tags.push({ t: "At the day's high", k: p.side === 'long' ? 'good' : 'risk' });
+  if (dm.posInDay <= 0.15) tags.push({ t: "At the day's low", k: p.side === 'short' ? 'good' : 'risk' });
+  if (dm.trend !== null && dm.trend === (p.side === 'long' ? 1 : -1)) tags.push({ t: 'With the daily trend', k: 'good' });
+  const earn = C.earn.map[sym];
+  if (earn && Engine.daysUntil(earn) >= 0 && Engine.daysUntil(earn) <= 1) tags.unshift({ t: Engine.daysUntil(earn) === 0 ? 'Earnings today' : 'Earnings tomorrow', k: 'risk' });
+  const range = dm.hi - dm.lo;
+  const at = range > 0 ? (dm.last - dm.lo) / range * 100 : 50;
+  const vw = range > 0 ? Engine.clamp((dm.vwap - dm.lo) / range * 100, 0, 100) : 50;
+  const when = news && news.t ? new Date(news.t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  return `
+  <article class="card" data-sym="${esc(sym)}">
+    <header class="ch">
+      <div class="dial ${scoreTone(a.conf)}" style="--p:${a.conf}"><b>${a.conf}</b></div>
+      <div class="who">
+        <h3>${esc(sym)}<span class="px">$${money(dm.last)}</span><span class="px ${tone(dm.change)}">${pct(dm.change)}</span></h3>
+        <p class="muted">${esc(meta.n || '')}${meta.n && meta.s ? ' · ' : ''}${esc(meta.s || '')}</p>
+        <p class="conf ${a.level.toLowerCase()}">${esc(a.level)} confidence · ${a.conf}<span class="muted"> · day trade</span></p>
+      </div>
+      <button class="star ${starred ? 'on' : ''}" data-star="${esc(sym)}" aria-label="${starred ? 'Remove from' : 'Add to'} watchlist">${starred ? '★' : '☆'}</button>
+    </header>
+    ${tags.length ? `<div class="tags">${tags.map(t => `<span class="tag ${t.k}">${esc(t.t)}</span>`).join('')}</div>` : ''}
+    ${news && news.h ? `<p class="news">${esc(news.h)}<small>${esc(news.src)}${news.src && when ? ' · ' : ''}${esc(when)}</small></p>` : ''}
+    <p class="thesis">${esc(a.thesis)}</p>
+    <details class="why"><summary>For it (${a.pros.length}) · Against it (${a.cons.length})</summary>
+      <ul class="pros">${a.pros.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      ${a.cons.length ? `<ul class="cons">${a.cons.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    </details>
+    <dl class="stats">
+      <div><dt>Today</dt><dd class="${tone(dm.change)}">${pct(dm.change)}</dd></div>
+      <div><dt>Gap at open</dt><dd class="${tone(dm.gap)}">${pct(dm.gap)}</dd></div>
+      <div><dt>Volume vs ${esc(dm.rvolBase === 'yesterday' ? 'yday' : 'normal')}</dt><dd>${dm.rvol.toFixed(1)}x</dd></div>
+      <div><dt>Range used</dt><dd>${dm.rangeUsed.toFixed(1)}x</dd></div>
+    </dl>
+    <div class="meter">
+      <span class="ml">Today’s range · VWAP $${money(dm.vwap)} (amber tick)</span>
+      <div class="day-rng"><span class="vw" style="left:${vw}%"></span><i style="position:absolute;top:-3px;left:${at}%;width:8px;height:12px;margin-left:-4px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 1px var(--bg)"></i></div>
+      <span class="ends"><span>$${money(dm.lo)}</span><span>$${money(dm.hi)}</span></span>
+    </div>
+    <div class="plan ${p.side}">
+      <div class="pt"><span>Day trade · ${p.side === 'long' ? 'Long' : 'Short'}</span><span class="fit ${p.goalFit}">${p.goalFit === 'fits' ? `${p.goalPct}% goal inside target` : `${p.goalPct}% goal past target`}</span></div>
+      <div class="lv">
+        <div><small>Entry</small><b>$${money(p.entry)}</b></div>
+        <div><small>Stop</small><b class="dn">$${money(p.stop)}</b><em>${pct(p.stopPct, 2)}</em></div>
+        <div><small>Target</small><b class="up">$${money(p.target)}</b><em>${pct(p.targetPct, 2)}</em></div>
+      </div>
+      ${p.shares > 0 ? `<div class="money">
+        <div><small>${p.side === 'long' ? 'Buy' : 'Short'}</small><b>${p.shares} sh</b><em>$${money(p.size)}</em></div>
+        <div><small>At the stop</small><b class="dn">−$${money(p.lossAtStop)}</b><em>${pct(-Math.abs(p.stopPct), 2)}</em></div>
+        <div><small>At ${p.goalPct}% goal</small><b class="up">+$${money(p.goalGain)}</b><em>$${money(p.goalPrice)}</em></div>
+        <div><small>At target</small><b class="up">+$${money(p.gainAtTarget)}</b><em>${pct(Math.abs(p.targetPct), 2)}</em></div>
+      </div>` : `<p class="sz">One share costs more than your $${money(S.invest)} per trade.</p>`}
+      <p class="sz">Prices 15 min delayed · confirm live before entering · close by the bell</p>
+    </div>
+  </article>`;
+}
+
+function renderDay() {
+  const day = S.mode === 'day';
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode)));
+  $('#swing-view').hidden = day;
+  $('#day-view').hidden = !day;
+  if (!day) return;
+  document.querySelectorAll('[data-daydir]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.daydir === S.dayDir)));
+  document.querySelectorAll('[data-daysort]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.daysort === S.daySort)));
+  $('#movers-btn').textContent = moversBusy ? 'Loading…' : C.day.at ? 'Refresh movers' : 'Load today’s movers';
+  $('#movers-btn').disabled = moversBusy;
+  const age = C.day.at ? Math.round((Date.now() - C.day.at) / 60e3) : null;
+  $('#movers-at').textContent = age === null ? '' : age < 1 ? 'Updated just now' : `Updated ${age} min ago`;
+  let rows = Object.entries(C.day.rows || {});
+  if (S.dayDir === 'up') rows = rows.filter(([, d]) => d.change >= 0);
+  if (S.dayDir === 'down') rows = rows.filter(([, d]) => d.change < 0);
+  const scored = rows.map(([sym, dm]) => {
+    const html = dayCard(sym, dm, C.day.news[sym]);
+    const conf = Engine.dayAssess(sym, dm, Engine.dayPlan(dm, S.invest, S.goalPct)).conf;
+    return { sym, dm, html, conf };
+  });
+  scored.sort((a, b) => S.daySort === 'move' ? Math.abs(b.dm.change) - Math.abs(a.dm.change) : b.conf - a.conf || Math.abs(b.dm.change) - Math.abs(a.dm.change));
+  const hi = scored.filter(r => r.conf >= 70).length;
+  $('#day-count').textContent = C.day.at ? `${scored.length} shown · ${hi} high confidence${Object.keys(C.data).length ? '' : ' · run a swing scan once to add trend and normal volume'}` : '';
+  $('#day-results').innerHTML = !haveAlpaca()
+    ? `<div class="empty"><p>Day movers need a free Alpaca account. Add your Key ID and Secret in Setup below.</p></div>`
+    : !C.day.at ? `<div class="empty"><p>Tap “Load today’s movers” to pull the 50 biggest S&amp;P 500 and Nasdaq-100 moves.</p></div>`
+    : scored.length ? scored.map(r => r.html).join('') : `<div class="empty"><p>No movers in this direction pass your price and volume filters.</p></div>`;
+}
+
 function openPanel(id) { const el = document.getElementById(id); if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
 
 /* ---------- events ---------- */
 const num = (el, d) => { const v = parseFloat(el.value); return isFinite(v) && v >= 0 ? v : d; };
 $('#td-key').addEventListener('change', e => { S.tdKey = e.target.value.trim(); saveS(); render(); });
+$('#ap-key').addEventListener('change', e => { S.apKey = e.target.value.trim(); saveS(); render(); });
+$('#ap-secret').addEventListener('change', e => { S.apSecret = e.target.value.trim(); saveS(); render(); });
+$('#movers-btn').addEventListener('click', loadMovers);
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
+  S.mode = b.dataset.mode; saveS(); render();
+  if (S.mode === 'day' && haveAlpaca() && Date.now() - C.day.at > 5 * 60e3) loadMovers();
+}));
+document.querySelectorAll('[data-daydir]').forEach(b => b.addEventListener('click', () => { S.dayDir = b.dataset.daydir; saveS(); render(); }));
+document.querySelectorAll('[data-daysort]').forEach(b => b.addEventListener('click', () => { S.daySort = b.dataset.daysort; saveS(); render(); }));
 $('#av-key').addEventListener('change', e => { S.avKey = e.target.value.trim(); C.earn.day = ''; saveS(); saveC(); render(); });
 $('#invest').addEventListener('change', e => { S.invest = num(e.target, 5000); saveS(); render(); });
 $('#goal').addEventListener('change', e => { S.goalPct = num(e.target, 5) || 5; saveS(); render(); });
