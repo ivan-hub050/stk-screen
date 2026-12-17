@@ -279,7 +279,7 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
       <h3 class="up">▲ Momentum, 0–100</h3>
       <p>Trend (25): price above a rising 50-day, which is above the 200-day. Strength vs the S&amp;P over 3 months (25). RSI near 62 (20). Near the 52-week high (15). Not stretched: within 3 ATRs of the 50-day (15). "Extended" flags chase risk.</p>
       <h3 class="disp" style="color:var(--amber)">▲ Turnaround, 0–100</h3>
-      <p>RSI near 42 (20). How far YTD trails the S&amp;P (20), discounted past −50%. Positive 3-month momentum while YTD is still negative (25). Price back above the 50-day while it's still under the 200-day (20). 10–55% up from the 52-week low (15).</p>
+      <p>Short window: a hard drop that has just started to recover. The drop from the 3-month high (25), full marks at 30% and discounted past 60%. The turn (25): up over the last week and back above the 10-day average. Back above the 20-day average (20). RSI near 47 after dipping under 35 in the last two weeks (20). This week's volume above normal (10). The stop goes just under the 10-day low, as long as that's 1–3 ATRs away, because a bounce is proven wrong if it breaks the recent low. "Still making new lows" flags a falling knife.</p>
       <h3 class="dn">▼ Down momentum, 0–100</h3>
       <p>The mirror of up momentum. Trend (25): price below a falling 50-day, which is below the 200-day. Lagging the S&amp;P over 3 months (25). RSI near 38 (20). Near the 52-week low (15). Not stretched: within 3 ATRs below the 50-day (15). "Oversold" flags squeeze risk.</p>
       <h3 class="dn">▼ Rollover, 0–100</h3>
@@ -334,6 +334,24 @@ const Engine = (() => {
     return 100 - 100 / (1 + g / l);
   }
 
+  // RSI at every bar from the 15th on (same math as rsi(), kept as a series)
+  function rsiSeries(c, n = 14) {
+    const out = [];
+    if (c.length < n + 1) return out;
+    let g = 0, l = 0;
+    for (let i = 1; i <= n; i++) { const d = c[i] - c[i - 1]; if (d > 0) g += d; else l -= d; }
+    g /= n; l /= n;
+    const val = () => (l === 0 ? (g === 0 ? 50 : 100) : 100 - 100 / (1 + g / l));
+    out.push(val());
+    for (let i = n + 1; i < c.length; i++) {
+      const d = c[i] - c[i - 1];
+      g = (g * (n - 1) + Math.max(d, 0)) / n;
+      l = (l * (n - 1) + Math.max(-d, 0)) / n;
+      out.push(val());
+    }
+    return out;
+  }
+
   // Wilder's Average True Range
   function atr(h, l, c, n = 14) {
     if (c.length < n + 1) return NaN;
@@ -373,6 +391,15 @@ const Engine = (() => {
       avgVol: mean(v.slice(n - 50)),
       dollarVol: mean(v.slice(n - 50)) * price,
       atr: atr(h, l, c),
+      // short-window fields for the Turnaround lens
+      v: 2,
+      ma10: smaEnding(c, 10, n - 1),
+      ma20: smaEnding(c, 20, n - 1),
+      mom5: (price / c[n - 6] - 1) * 100,
+      high63: Math.max(...h.slice(n - 63)),
+      low10: Math.min(...l.slice(n - 10)),
+      vol5: mean(v.slice(n - 5)),
+      rsiMin10: Math.min(...rsiSeries(c).slice(-10)),
     };
   }
 
@@ -407,38 +434,34 @@ const Engine = (() => {
     return { score: Math.round(clamp(trend + rsScore + rsiScore + highScore + extScore, 0, 100)), tags };
   }
 
-  function turnaround(m, b) {
+  /* Turnaround, short window: a hard drop from the 3-month high that has started to recover
+     in the last week or two. */
+  function turnaround(m) {
     const tags = [];
-    let rsiScore = clamp(20 - Math.abs(m.rsi - 42) * 0.55, 0, 20);
-    if (m.rsi < 20) rsiScore *= 0.3;
-    if (m.rsi > 70) rsiScore *= 0.2;
+    const dd = (m.high63 - m.price) / m.high63;            // drop from the 3-month high
+    let washout = clamp((dd - 0.08) / 0.22 * 25, 0, 25);    // full marks at a 30% drop
+    if (dd > 0.6) washout *= 0.6;
 
-    const gap = b.ytd - m.ytd;
-    let washout = gap > 0 ? clamp(gap / 45 * 20, 0, 20) : 0;
-    if (m.ytd < -50) washout *= 0.5;
+    let turn = clamp(m.mom5 / 8 * 15, 0, 15);               // up on the week
+    if (m.price > m.ma10) turn += 10;
+    if (m.mom5 > 0 && dd >= 0.1) tags.push({ t: 'Bounce underway', k: 'good' });
 
-    let mom;
-    if (m.mom3m > 0) {
-      mom = clamp(m.mom3m / 15 * 25, 0, 25);
-      if (m.ytd < 0) tags.push({ t: 'Reversal forming', k: 'good' });
-    } else mom = clamp((10 + m.mom3m) * 0.4, 0, 25);
+    const reclaim = m.price > m.ma20 ? 20 : m.price > m.ma20 * 0.98 ? 10 : 0;
+    if (m.price > m.ma20) tags.push({ t: 'Back above 20-day', k: 'good' });
 
-    const above50 = m.price > m.ma50, golden = m.ma50 > m.ma200;
-    let trend = above50 && !golden ? 20 : above50 ? 14 : golden ? 5 : 3;
-    if (above50 && !golden) tags.push({ t: 'Early reversal setup', k: 'good' });
-    if (!golden && Math.abs(m.ma50 - m.ma200) / m.ma200 < 0.02) {
-      tags.push({ t: 'Golden cross forming', k: 'watch' });
-      trend = Math.min(20, trend + 3);
-    }
+    let rsiScore = clamp(20 - Math.abs(m.rsi - 47) * 0.6, 0, 20);
+    if (m.rsiMin10 >= 35) rsiScore *= 0.6;                  // best when it just came out of oversold
+    else if (m.rsi - m.rsiMin10 >= 8) tags.push({ t: 'Out of oversold', k: 'good' });
+    if (m.rsi > 70) rsiScore *= 0.3;
 
-    const pos = rangePos(m);
-    let range;
-    if (pos >= 0.1 && pos <= 0.55) { range = clamp(15 - Math.abs(pos - 0.3) * 20, 8, 15); tags.push({ t: 'Bouncing off lows', k: 'good' }); }
-    else if (pos < 0.1) range = 4;
-    else range = clamp(10 - (pos - 0.55) * 25, 0, 10);
+    const volScore = m.avgVol > 0 ? clamp((m.vol5 / m.avgVol - 0.9) / 0.4 * 10, 0, 10) : 0;
+    if (m.vol5 >= m.avgVol * 1.2) tags.push({ t: 'Volume picking up', k: 'good' });
 
-    if (m.ytd < -50 || m.rsi < 20) tags.push({ t: 'Distressed — high risk', k: 'risk' });
-    return { score: Math.round(clamp(rsiScore + washout + mom + trend + range, 0, 100)), tags };
+    if (m.price <= m.low10 * 1.01) tags.push({ t: 'Still making new lows', k: 'risk' });
+    if (dd > 0.6) tags.push({ t: 'Deep drop — high risk', k: 'risk' });
+    let total = washout + turn + reclaim + rsiScore + volScore;
+    if (dd < 0.1) total = Math.min(total, 30);              // no real drop, nothing to turn around from
+    return { score: Math.round(clamp(total, 0, 100)), tags };
   }
 
   function short(m, b) {
@@ -495,6 +518,9 @@ const Engine = (() => {
     return { score: Math.round(clamp(trend + rsScore + rsiScore + lowScore + extScore, 0, 100)), tags };
   }
 
+  // Turnarounds are proven wrong under the recent low, so their stop goes just below it
+  const stopLevelFor = (lensKey, m) => (lensKey === 'turnaround' && m.low10 ? m.low10 - 0.25 * m.atr : null);
+
   // Two continuation lenses (trend keeps going) and two reversal lenses (trend turns)
   const LENSES = {
     momentum: { score: momentum, side: 'long' },
@@ -505,9 +531,11 @@ const Engine = (() => {
 
   /* ATR-based plan: stop 2 ATR away, target at 2x the risk (2:1).
      Flags the nearest level between entry and target that could cap the move. */
-  function plan(m, side, invest, goalPct = 5, holdDays = 10) {
+  function plan(m, side, invest, goalPct = 5, holdDays = 10, stopLevel = null) {
     const entry = m.price, a = m.atr, dir = side === 'long' ? 1 : -1;
-    const stop = entry - dir * 2 * a;
+    // A given stop level is used when it sits 1-3 ATRs away; otherwise 2 ATRs
+    const lvlDist = stopLevel ? dir * (entry - stopLevel) : 0;
+    const stop = lvlDist >= a && lvlDist <= 3 * a ? stopLevel : entry - dir * 2 * a;
     const risk = Math.abs(entry - stop);
     const target = entry + dir * 2 * risk;
     const levels = side === 'long'
@@ -551,7 +579,18 @@ const Engine = (() => {
     const rs = m.mom3m - b.mom3m;
     const fromLow = (m.price / m.low52 - 1) * 100, fromHigh = (m.price / m.high52 - 1) * 100;
     const L = side === 'long';
-    const checks = [
+    const TURN = lensKey === 'turnaround';
+    const dd = m.high63 ? (m.high63 - m.price) / m.high63 * 100 : NaN;
+    const vr = m.avgVol > 0 ? m.vol5 / m.avgVol : 1;
+    const checks = TURN ? [
+      [m.price > m.ma20, `Back above its 20-day ($${$f(m.ma20)})`, `Still below its 20-day ($${$f(m.ma20)})`],
+      [m.mom5 > 0, `${pf(m.mom5)} over the last week: the turn has started`, `${pf(m.mom5)} over the last week: no turn yet`],
+      [m.rsiMin10 < 35 && m.rsi - m.rsiMin10 >= 8, `RSI ${m.rsi.toFixed(0)} after hitting ${m.rsiMin10.toFixed(0)} in the last two weeks: out of oversold`,
+        m.rsiMin10 >= 35 ? `RSI never got oversold in the last two weeks (low ${m.rsiMin10.toFixed(0)}): less of a washout` : `RSI ${m.rsi.toFixed(0)}, still near its recent low of ${m.rsiMin10.toFixed(0)}`],
+      [m.price > m.low10 * 1.03, `${((m.price / m.low10 - 1) * 100).toFixed(0)}% above its 10-day low ($${$f(m.low10)}): a higher low is forming`, `Within 3% of its 10-day low ($${$f(m.low10)}): no higher low yet`],
+      [vr >= 1.1, `Volume ${vr.toFixed(1)}x normal this week: buyers are showing up`, `Volume ${vr.toFixed(1)}x normal this week: not much buying interest`],
+      [m.rsi < 70, `RSI ${m.rsi.toFixed(0)}, not overbought`, `RSI ${m.rsi.toFixed(0)}, overbought: the bounce may be spent`],
+    ] : [
       [dir * (m.price - m.ma50) > 0, L ? `Above its 50-day ($${$f(m.ma50)})` : `Below its 50-day ($${$f(m.ma50)})`, L ? `Still below its 50-day ($${$f(m.ma50)})` : `Still above its 50-day ($${$f(m.ma50)})`],
       [dir * m.ma50Slope > 0, L ? '50-day average is rising' : '50-day average is falling', L ? '50-day average is still falling' : '50-day average is still rising'],
       [dir * m.mom1m > 0, `${pf(m.mom1m)} over the last month`, `${pf(m.mom1m)} over the last month, against the trade`],
@@ -581,11 +620,12 @@ const Engine = (() => {
     const above50 = m.price > m.ma50;
     const lead = {
       momentum: `${sym} is in an uptrend: ${pf(m.ytd)} YTD and ${pf(m.mom3m)} over 3 months, ${rs >= 0 ? `${rs.toFixed(1)} pts ahead of` : `${(-rs).toFixed(1)} pts behind`} the S&P, ${fromHigh > -1 ? 'at' : `${(-fromHigh).toFixed(0)}% below`} its 52-week high. The bet: strength keeps attracting buyers.`,
-      turnaround: `${sym} has lagged, ${pf(m.ytd)} YTD against the S&P's ${pf(b.ytd)}, but it's turning: ${pf(m.mom3m)} over 3 months${above50 ? ` and back above its 50-day` : ''}. The bet: the selling is done and it catches up.`,
+      turnaround: `${sym} dropped ${dd.toFixed(0)}% from its 3-month high ($${$f(m.high63)}) and is turning: ${pf(m.mom5)} this week${m.price > m.ma20 ? ', back above its 20-day' : ''}${m.rsiMin10 < 35 && m.rsi - m.rsiMin10 >= 8 ? `, RSI up from an oversold ${m.rsiMin10.toFixed(0)}` : ''}. The bet: the selloff overshot and it takes back part of the drop.`,
       downtrend: `${sym} is in a downtrend: ${pf(m.ytd)} YTD and ${pf(m.mom3m)} over 3 months, ${rs <= 0 ? `${(-rs).toFixed(1)} pts behind` : `${rs.toFixed(1)} pts ahead of`} the S&P, ${fromLow < 1 ? 'at' : `${fromLow.toFixed(0)}% above`} its 52-week low. The bet: weakness keeps attracting sellers.`,
       rollover: `${sym} is rolling over: ${pf(m.mom3m)} over 3 months${!above50 ? ' and now below its 50-day' : ''}, but still ${fromLow.toFixed(0)}% above its 52-week low. The bet: it gives back more of its earlier gains.`,
     }[lensKey];
-    const wrong = `It's wrong if it closes ${L ? 'below' : 'above'} $${$f(p.stop)} (${pf(p.stopPct)}). Target $${$f(p.target)} (${pf(p.targetPct)}); your ${p.goalPct}% goal is $${$f(p.goalPrice)}.`;
+    const underLow = TURN && m.low10 && Math.abs(p.stop - (m.low10 - 0.25 * m.atr)) < 1e-9;
+    const wrong = `It's wrong if it closes ${L ? 'below' : 'above'} $${$f(p.stop)} (${pf(p.stopPct)}${underLow ? ', just under the recent low' : ''}). Target $${$f(p.target)} (${pf(p.targetPct)}); your ${p.goalPct}% goal is $${$f(p.goalPrice)}.`;
     return { conf, level, pros, cons, thesis: `${lead} ${wrong}` };
   }
 
@@ -694,7 +734,7 @@ const Engine = (() => {
     return rows;
   }
 
-  return { rsi, atr, metrics, momentum, turnaround, downtrend, short, rollover: short, LENSES, plan, assess, dayMetrics, dayPlan, dayAssess, daysUntil, parseCSV, rangePos, clamp };
+  return { rsi, atr, metrics, momentum, turnaround, downtrend, short, rollover: short, LENSES, plan, assess, stopLevelFor, rsiSeries, dayMetrics, dayPlan, dayAssess, daysUntil, parseCSV, rangePos, clamp };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
 
@@ -725,7 +765,7 @@ const NDX = ('AAPL MSFT NVDA AMZN GOOGL META AVGO TSLA COST NFLX PLTR AMD ASML C
 const LENS_INFO = {
   all: { label: 'All setups', blurb: 'Every stock ranked by its strongest setup, long or short, continuation or reversal. The plan on each card follows that setup.' },
   momentum: { label: 'Up momentum', blurb: 'Continuation up: in an uptrend, beating the S&P, near highs, not overextended.' },
-  turnaround: { label: 'Turnaround', blurb: 'Reversal up: lagging YTD, but 3-month momentum and price vs the 50-day have flipped up.' },
+  turnaround: { label: 'Turnaround', blurb: 'Reversal up, short window: dropped hard from its 3-month high and turning in the last week or two.' },
   downtrend: { label: 'Down momentum', blurb: 'Continuation down: in a downtrend, lagging the S&P, near lows, not yet stretched too far below the 50-day.' },
   rollover: { label: 'Rollover', blurb: 'Reversal down: just broke below its 50-day and lagging, with room to fall before its lows.' },
 };
@@ -862,7 +902,7 @@ async function scan(force) {
     const today = localDay();
     const failedToday = s => C.errors[s] && C.errors[s].d === today;
     const pending = () => {
-      const t = targetList().filter(s => s !== 'SPY').filter(s => force || ((!C.data[s] || C.data[s].fetched !== today) && !failedToday(s)));
+      const t = targetList().filter(s => s !== 'SPY').filter(s => force || ((!C.data[s] || C.data[s].fetched !== today || !C.data[s].m.v) && !failedToday(s)));
       if (!C.bench || C.bench.fetched !== today || force) t.unshift('SPY');
       return t;
     };
@@ -1028,6 +1068,7 @@ function rowsForLens() {
     const d = C.data[sym];
     if (!d) continue;
     const m = d.m;
+    if (!m.v) continue; // scanned by an older version: needs a rescan for the new fields
     if (m.price < S.minPrice || m.dollarVol < S.minDolVolM * 1e6) continue;
     const earnDate = C.earn.map[sym];
     const earnDays = earnDate ? Engine.daysUntil(earnDate) : null;
@@ -1037,7 +1078,7 @@ function rowsForLens() {
     let best = null;
     for (const k of keys) {
       const r = Engine.LENSES[k].score(m, C.bench);
-      const plan = Engine.plan(m, Engine.LENSES[k].side, S.invest, S.goalPct, S.holdDays);
+      const plan = Engine.plan(m, Engine.LENSES[k].side, S.invest, S.goalPct, S.holdDays, Engine.stopLevelFor(k, m));
       const a = Engine.assess(sym, m, C.bench, k, plan, { earnSoon, earnDays });
       if (!best || a.conf > best.a.conf || (a.conf === best.a.conf && r.score > best.score)) best = { ...r, lens: k, plan, a };
     }
@@ -1151,7 +1192,7 @@ function render() {
   $('#uni-watch').checked = S.universe === 'watch';
   $('#uni-index-n').textContent = C.uni.list.length ? `${C.uni.list.length} stocks` : 'about 600 stocks';
   $('#uni-watch-n').textContent = `${S.watch.length} stock${S.watch.length === 1 ? '' : 's'}`;
-  const stale = list.filter(s => (!C.data[s] || C.data[s].fetched !== localDay()) && !(C.errors[s] && C.errors[s].d === localDay())).length;
+  const stale = list.filter(s => (!C.data[s] || C.data[s].fetched !== localDay() || !C.data[s].m.v) && !(C.errors[s] && C.errors[s].d === localDay())).length;
   $('#scan-eta').textContent = scanning ? '' :
     !list.length && S.universe === 'index' ? (haveAlpaca() ? 'About 600 stocks · about 1 min with Alpaca' : 'About 600 stocks · about 80 min on Twelve Data') :
     stale === 0 && list.length ? 'All up to date for today.' :
