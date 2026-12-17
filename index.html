@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B0E13">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Scanner">
+<title>Turnaround Scanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0B0E13;--panel:#12161F;--sunk:#0E1219;--line:#262B36;--ink:#ECE8DE;--muted:#8B8F9A;--amber:#E3A53D;--bull:#4FD1B5;--bear:#E2596B;
+--disp:'Space Grotesk',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--mono);overflow-x:clip;
+padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.wrap{max-width:640px;margin:0 auto;padding:18px 16px 48px}
+h1,h2,h3,.disp{font-family:var(--disp)}
+a{color:var(--amber)}
+.muted{color:var(--muted)}
+.up{color:var(--bull)}.dn{color:var(--bear)}
+button,input,select,textarea{font:inherit;color:inherit}
+input[type=text],input[type=password],input[type=number],textarea{width:100%;background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:16px}
+input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.btn{min-height:44px;padding:0 18px;border-radius:9px;border:1px solid var(--line);background:transparent;font-family:var(--disp);font-weight:600;font-size:15px;cursor:pointer}
+.btn.primary{background:var(--amber);border-color:var(--amber);color:#0B0E13}
+.btn:active{opacity:.8}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* header */
+.top h1{margin:0;font-size:30px;line-height:1.05;letter-spacing:-.01em}
+.top h1 span{color:var(--amber)}
+#status{margin:8px 0 0;font-size:13px;color:var(--muted)}
+#status b{color:var(--ink);font-weight:600}
+
+/* notes */
+#notes{display:grid;gap:8px;margin-top:14px}
+.note{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:var(--panel);font-size:13px}
+.note span{flex:1}
+.note.warn{border-color:#5a4520}.note.error{border-color:#5c2630}.note.ok{border-color:#1f4a42}
+.note button{background:none;border:0;color:var(--muted);font-size:20px;line-height:1;min-width:32px;min-height:32px;cursor:pointer}
+
+/* lenses */
+.lenses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:18px;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.lenses button{min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-family:var(--disp);font-weight:600;font-size:15px;cursor:pointer}
+.lenses button[aria-pressed=true]{background:var(--ink);color:#0B0E13}
+.lenses .wide{grid-column:1/-1}
+.lenses button[data-lens=downtrend][aria-pressed=true],.lenses button[data-lens=rollover][aria-pressed=true]{background:var(--bear)}
+.lenses button[data-lens=momentum][aria-pressed=true]{background:var(--bull)}
+.lenses button[data-lens=turnaround][aria-pressed=true]{background:var(--amber)}
+#lens-blurb{margin:10px 2px 0;font-size:13px;color:var(--muted)}
+
+/* scan */
+.scan{margin-top:16px;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.uni{display:grid;gap:6px}
+.uni label{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:9px;cursor:pointer}
+.uni label:has(input:checked){border-color:var(--amber)}
+.uni input{accent-color:var(--amber);width:18px;height:18px}
+.uni small{margin-left:auto;color:var(--muted)}
+.scan-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+#scan-eta{font-size:12.5px;color:var(--muted);flex-basis:100%}
+.prog{margin-top:12px}
+.prog .bar{height:6px;border-radius:4px;background:var(--line);overflow:hidden}
+.prog .bar i{display:block;height:100%;width:0;background:var(--amber);transition:width .4s ease}
+#prog-text{margin:6px 0 0;font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Turnaround<span>Scanner</span></h1>
+    <p id="status">Loading…</p>
+  </header>
+
+  <div id="notes" aria-live="polite"></div>
+
+  <nav class="lenses" aria-label="Setup type">
+    <button data-lens="all" aria-pressed="true" class="wide">All setups</button>
+    <button data-lens="momentum" aria-pressed="false">▲ Up momentum</button>
+    <button data-lens="turnaround" aria-pressed="false">▲ Turnaround</button>
+    <button data-lens="downtrend" aria-pressed="false">▼ Down momentum</button>
+    <button data-lens="rollover" aria-pressed="false">▼ Rollover</button>
+  </nav>
+  <p id="lens-blurb"></p>
+
+  <section class="scan" aria-label="Scan">
+    <div class="uni" role="radiogroup" aria-label="What to scan">
+      <label><input type="radio" name="uni" id="uni-index" value="index"> S&amp;P 500 + Nasdaq-100 <small id="uni-index-n"></small></label>
+      <label><input type="radio" name="uni" id="uni-watch" value="watch"> My watchlist <small id="uni-watch-n"></small></label>
+    </div>
+    <div class="scan-row">
+      <button class="btn primary" id="scan-btn">Scan</button>
+      <button class="btn" id="stop-btn" hidden>Pause</button>
+      <button class="btn" id="rescan" hidden>Rescan everything</button>
+      <span id="scan-eta"></span>
+    </div>
+    <div class="prog" id="prog" hidden>
+      <div class="bar"><i id="prog-bar"></i></div>
+      <p id="prog-text"></p>
+    </div>
+  </section>
+
+  <style>
+  .rhead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:22px 2px 10px}
+  .rhead h2{margin:0;font-size:20px}
+  #count{font-size:12.5px;color:var(--muted);flex-basis:100%}
+  .check{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;cursor:pointer}
+  .check input{accent-color:var(--amber);width:18px;height:18px}
+  #results{display:grid;gap:12px}
+  .empty{padding:26px 18px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);text-align:center}
+  .empty p{margin:0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .ch{display:flex;gap:12px;align-items:center}
+  .dial{--c:var(--bear);width:54px;height:54px;flex:none;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(closest-side,var(--panel) 80%,transparent 81%),conic-gradient(var(--c) calc(var(--p)*1%),var(--line) 0)}
+  .dial.hi{--c:var(--bull)}.dial.mid{--c:var(--amber)}
+  .dial b{font-family:var(--disp);font-size:17px;color:var(--c)}
+  .who{flex:1}
+  .who h3{margin:0;font-size:19px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+  .who .px{font-family:var(--mono);font-size:14px;font-weight:500;color:var(--ink);white-space:nowrap}
+  .who p{margin:2px 0 0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .who .conf{font-family:var(--disp);font-weight:600;font-size:12.5px;white-space:normal;overflow:visible}
+  .conf.high{color:var(--bull)}.conf.medium{color:var(--amber)}.conf.low{color:var(--bear)}
+  .thesis{margin:12px 0 0;font-size:13.5px;line-height:1.55}
+  .why{margin-top:8px;font-size:12.5px}
+  .why summary{min-height:40px;display:flex;align-items:center;cursor:pointer;color:var(--amber);font-family:var(--disp);font-weight:600}
+  .why ul{margin:2px 0 8px;padding-left:0;list-style:none}
+  .why li{padding:3px 0 3px 20px;position:relative}
+  .pros li::before{content:'✓';position:absolute;left:2px;color:var(--bull)}
+  .cons li::before{content:'✕';position:absolute;left:2px;color:var(--bear)}
+  .star{width:44px;height:44px;flex:none;border:0;background:none;font-size:22px;color:var(--muted);cursor:pointer}
+  .star.on{color:var(--amber)}
+  .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .tag{font-family:var(--disp);font-size:12px;font-weight:600;padding:3px 9px;border-radius:20px;white-space:nowrap}
+  .tag.good{background:rgba(79,209,181,.13);color:var(--bull)}
+  .tag.watch{background:rgba(227,165,61,.15);color:var(--amber)}
+  .tag.risk{background:rgba(226,89,107,.15);color:var(--bear)}
+  .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0 0}
+  .stats div{background:var(--sunk);border-radius:8px;padding:7px 8px}
+  .stats dt{font-size:11px;color:var(--muted)}
+  .stats dd{margin:0;font-weight:600;font-size:14px;white-space:nowrap}
+  @media(max-width:420px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .meter{margin-top:12px}
+  .ml{font-size:12px;color:var(--muted)}
+  .track{position:relative;height:6px;border-radius:4px;margin-top:5px;background:var(--line)}
+  .track.rsi{background:linear-gradient(90deg,var(--bull) 0 30%,var(--line) 30% 70%,var(--bear) 70%)}
+  .track s{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--amber);text-decoration:none}
+  .track i{position:absolute;top:-3px;width:8px;height:12px;margin-left:-4px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 1px var(--bg)}
+  .ends{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:3px}
+  .mas{margin:10px 0 0;font-size:12px}
+  .plan{margin-top:12px;border-radius:10px;padding:10px 12px;border:1px solid #1f4a42;background:rgba(79,209,181,.05)}
+  .plan.short{border-color:#5c2630;background:rgba(226,89,107,.05)}
+  .pt{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-family:var(--disp);font-weight:600;font-size:13px}
+  .pt .muted{font-family:var(--mono);font-weight:400;font-size:12px}
+  .lv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+  .lv small{display:block;font-size:11px;color:var(--muted)}
+  .lv b{font-size:15px;white-space:nowrap}
+  .lv em{display:block;font-style:normal;font-size:11.5px;color:var(--muted)}
+  .sz,.wall{margin:8px 0 0;font-size:12px;color:var(--muted)}
+  .wall{color:var(--amber)}
+  #more{width:100%;margin-top:12px}
+  </style>
+  <section aria-label="Results">
+    <div class="rhead">
+      <h2>Ranked setups</h2>
+      <label class="check"><input type="checkbox" id="hide-earn"> Hide earnings within <span id="hide-earn-days">21</span> days</label>
+      <span id="count"></span>
+    </div>
+    <div id="results"></div>
+    <button class="btn" id="more" hidden></button>
+  </section>
+
+  <style>
+  details.panel{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+  details.panel summary{min-height:48px;display:flex;align-items:center;padding:0 14px;font-family:var(--disp);font-weight:600;font-size:15px;cursor:pointer;list-style:none}
+  details.panel summary::-webkit-details-marker{display:none}
+  details.panel summary::after{content:'+';margin-left:auto;color:var(--muted);font-size:20px}
+  details.panel[open] summary::after{content:'–'}
+  .pb{padding:0 14px 16px;font-size:13px}
+  .pb p{margin:0 0 10px;color:var(--muted)}
+  .field{display:grid;gap:5px;margin-top:12px}
+  .field span{font-size:12.5px}
+  .field small{color:var(--muted);font-size:12px}
+  .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .steps{margin:0 0 4px;padding-left:20px;color:var(--muted)}
+  .steps li{margin:4px 0}
+  .how h3{margin:14px 0 4px;font-size:14px}
+  #err-list{white-space:pre-wrap;font-size:12px;color:var(--muted);margin:0}
+  footer{margin-top:24px;font-size:12px;color:var(--muted)}
+  </style>
+  <details class="panel" id="setup">
+    <summary>Setup</summary>
+    <div class="pb">
+      <ol class="steps">
+        <li>Get a free API key at <a href="https://twelvedata.com" target="_blank" rel="noopener">twelvedata.com</a> and paste it below. It supplies the price history.</li>
+        <li>Optional: get a free key at <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener">alphavantage.co</a> for earnings dates.</li>
+        <li>Tap Scan. Keys stay in this browser only.</li>
+      </ol>
+      <label class="field"><span>Twelve Data API key</span><input type="password" id="td-key" autocomplete="off" spellcheck="false"></label>
+      <label class="field"><span>Alpha Vantage API key <span class="muted">(earnings dates)</span></span><input type="password" id="av-key" autocomplete="off" spellcheck="false"><small id="earn-state"></small></label>
+      <div class="grid2">
+        <label class="field"><span>Risk per trade ($)</span><input type="number" id="risk" min="0" step="10" inputmode="decimal"><small>Sets share counts</small></label>
+        <label class="field"><span>Swing window (days)</span><input type="number" id="window" min="1" step="1" inputmode="numeric"><small>Earnings inside it get flagged</small></label>
+        <label class="field"><span>Min price ($)</span><input type="number" id="min-price" min="0" step="1" inputmode="decimal"><small>Keeps penny stocks out</small></label>
+        <label class="field"><span>Min daily $ volume ($M)</span><input type="number" id="min-dv" min="0" step="5" inputmode="decimal"><small>50-day average, for liquidity</small></label>
+      </div>
+    </div>
+  </details>
+
+  <details class="panel">
+    <summary>Watchlist</summary>
+    <div class="pb">
+      <p>Tickers separated by spaces or commas. Star any card to add it. Scanning just these is quick: about a minute per 8 tickers.</p>
+      <textarea id="watch" rows="3" spellcheck="false" autocapitalize="characters" placeholder="NKE TGT INTC"></textarea>
+    </div>
+  </details>
+
+  <details class="panel how">
+    <summary>How the scores and plans work</summary>
+    <div class="pb">
+      <p>Each stock's price history (300 trading days, one API call) gives RSI(14), the 50- and 200-day averages, YTD and 1- and 3-month returns, the 52-week range, average volume and ATR(14). The S&amp;P comparison uses SPY.</p>
+      <h3 class="up">▲ Momentum, 0–100</h3>
+      <p>Trend (25): price above a rising 50-day, which is above the 200-day. Strength vs the S&amp;P over 3 months (25). RSI near 62 (20). Near the 52-week high (15). Not stretched: within 3 ATRs of the 50-day (15). "Extended" flags chase risk.</p>
+      <h3 class="disp" style="color:var(--amber)">▲ Turnaround, 0–100</h3>
+      <p>RSI near 42 (20). How far YTD trails the S&amp;P (20), discounted past −50%. Positive 3-month momentum while YTD is still negative (25). Price back above the 50-day while it's still under the 200-day (20). 10–55% up from the 52-week low (15).</p>
+      <h3 class="dn">▼ Down momentum, 0–100</h3>
+      <p>The mirror of up momentum. Trend (25): price below a falling 50-day, which is below the 200-day. Lagging the S&amp;P over 3 months (25). RSI near 38 (20). Near the 52-week low (15). Not stretched: within 3 ATRs below the 50-day (15). "Oversold" flags squeeze risk.</p>
+      <h3 class="dn">▼ Rollover, 0–100</h3>
+      <p>RSI near 52, rolling over but not oversold (20). Lagging the S&amp;P YTD (20). Negative 3-month momentum (25). Below a 50-day that's under the 200-day (20). Still well above the 52-week low, so room to fall and less squeeze risk (15).</p>
+      <h3>Confidence and thesis</h3>
+      <p>The big number on each card is confidence, not odds of profit. It blends the setup score with six checks: price vs the 50-day, the 50-day's direction, the last month's move, strength vs the S&amp;P, RSI not stretched, and the long-term trend (or, for reversals, whether the turn has started). It loses points for earnings inside your window, risk flags, a level sitting before the target, and mixed signals where the opposite trade scores almost as well. High is 70+, Medium 50–69. Results are sorted by confidence. The thesis is written from the same price data, so it knows nothing about news, guidance or the business.</p>
+      <h3>Trade plan</h3>
+      <p>Entry is the last close. The stop sits 2 ATRs away, which gives the trade room for normal daily noise. The target is twice that distance, so 2:1 reward to risk. If the 50-day, 200-day or 52-week high/low sits between entry and target, the card names it, because price often stalls there. Shares = your risk per trade ÷ the distance to the stop.</p>
+      <p>These are mechanical starting points, not advice. They don't know about news, guidance, debt or sector moves. Check the chart and the business before you size a trade. Shorts can lose more than you put in.</p>
+    </div>
+  </details>
+
+  <details class="panel" id="err-wrap" hidden>
+    <summary>Tickers that couldn't load</summary>
+    <div class="pb"><pre id="err-list"></pre></div>
+  </details>
+
+  <footer>Data: Twelve Data (prices), Alpha Vantage (earnings dates), S&amp;P 500 list from the datasets/s-and-p-500-companies project on GitHub. A research tool, not financial advice.</footer>
+</div>
+<script>
+/* Turnaround Scanner engine: indicators, scores and trade plans.
+   Pure functions only, so the same code runs in the app and in tests. */
+const Engine = (() => {
+  const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+  const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+
+  function smaEnding(arr, n, end) {
+    if (end + 1 < n) return NaN;
+    let s = 0;
+    for (let i = end - n + 1; i <= end; i++) s += arr[i];
+    return s / n;
+  }
+
+  // Wilder's RSI over the full series (more history = better convergence)
+  function rsi(c, n = 14) {
+    if (c.length < n + 1) return NaN;
+    let g = 0, l = 0;
+    for (let i = 1; i <= n; i++) {
+      const d = c[i] - c[i - 1];
+      if (d > 0) g += d; else l -= d;
+    }
+    g /= n; l /= n;
+    for (let i = n + 1; i < c.length; i++) {
+      const d = c[i] - c[i - 1];
+      g = (g * (n - 1) + Math.max(d, 0)) / n;
+      l = (l * (n - 1) + Math.max(-d, 0)) / n;
+    }
+    if (l === 0) return g === 0 ? 50 : 100;
+    return 100 - 100 / (1 + g / l);
+  }
+
+  // Wilder's Average True Range
+  function atr(h, l, c, n = 14) {
+    if (c.length < n + 1) return NaN;
+    const tr = [];
+    for (let i = 1; i < c.length; i++) {
+      tr.push(Math.max(h[i] - l[i], Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1])));
+    }
+    let a = mean(tr.slice(0, n));
+    for (let i = n; i < tr.length; i++) a = (a * (n - 1) + tr[i]) / n;
+    return a;
+  }
+
+  // bars: oldest first, each {d:'YYYY-MM-DD', o, h, l, c, v}
+  function metrics(bars) {
+    const n = bars.length;
+    if (n < 210) throw new Error(`only ${n} days of history (needs 210+)`);
+    const c = bars.map(b => b.c), h = bars.map(b => b.h), l = bars.map(b => b.l), v = bars.map(b => b.v);
+    const price = c[n - 1];
+    const date = bars[n - 1].d;
+    const year = date.slice(0, 4);
+    let ref = -1;
+    for (let i = n - 1; i >= 0; i--) if (bars[i].d.slice(0, 4) < year) { ref = i; break; }
+    const w = Math.min(252, n);
+    const ma50 = smaEnding(c, 50, n - 1);
+    const ma50Prev = smaEnding(c, 50, n - 11);
+    return {
+      price, date,
+      rsi: rsi(c),
+      ma50,
+      ma200: smaEnding(c, 200, n - 1),
+      ma50Slope: (ma50 / ma50Prev - 1) * 100,
+      ytd: ref >= 0 ? (price / c[ref] - 1) * 100 : NaN,
+      mom1m: (price / c[n - 22] - 1) * 100,
+      mom3m: (price / c[n - 64] - 1) * 100,
+      high52: Math.max(...h.slice(n - w)),
+      low52: Math.min(...l.slice(n - w)),
+      avgVol: mean(v.slice(n - 50)),
+      dollarVol: mean(v.slice(n - 50)) * price,
+      atr: atr(h, l, c),
+    };
+  }
+
+  const rangePos = m => (m.high52 > m.low52 ? (m.price - m.low52) / (m.high52 - m.low52) : 0.5);
+
+  /* Each score returns {score 0-100, tags:[{t, k}]} where k is good | watch | risk */
+
+  function momentum(m, b) {
+    const tags = [];
+    const up = m.price > m.ma50 && m.ma50 > m.ma200;
+    let trend = up ? (m.ma50Slope > 0 ? 25 : 18)
+      : m.price > m.ma50 ? 10
+      : m.ma50 > m.ma200 ? 6 : 0;
+    if (up) tags.push({ t: 'Uptrend intact', k: 'good' });
+
+    const rs = m.mom3m - b.mom3m;
+    const rsScore = clamp(rs / 20 * 25, 0, 25);
+    if (rs >= 10) tags.push({ t: 'Leader vs S&P', k: 'good' });
+
+    let rsiScore = clamp(20 - Math.abs(m.rsi - 62) * 0.8, 0, 20);
+    if (m.rsi > 78) rsiScore *= 0.3;
+
+    const pos = rangePos(m);
+    const highScore = clamp((pos - 0.6) / 0.4 * 15, 0, 15);
+    if (pos >= 0.9) tags.push({ t: 'Near 52-week high', k: 'good' });
+
+    const ext = (m.price - m.ma50) / m.atr; // distance above the 50-day, in ATRs
+    const extScore = ext < 0 ? 0 : ext <= 3 ? 15 : clamp(15 - (ext - 3) * 5, 0, 15);
+    if (up && ext >= 0 && ext <= 1) tags.push({ t: 'Pullback to 50-day', k: 'watch' });
+    if (ext > 5 || m.rsi > 75) tags.push({ t: 'Extended — chase risk', k: 'risk' });
+
+    return { score: Math.round(clamp(trend + rsScore + rsiScore + highScore + extScore, 0, 100)), tags };
+  }
+
+  function turnaround(m, b) {
+    const tags = [];
+    let rsiScore = clamp(20 - Math.abs(m.rsi - 42) * 0.55, 0, 20);
+    if (m.rsi < 20) rsiScore *= 0.3;
+    if (m.rsi > 70) rsiScore *= 0.2;
+
+    const gap = b.ytd - m.ytd;
+    let washout = gap > 0 ? clamp(gap / 45 * 20, 0, 20) : 0;
+    if (m.ytd < -50) washout *= 0.5;
+
+    let mom;
+    if (m.mom3m > 0) {
+      mom = clamp(m.mom3m / 15 * 25, 0, 25);
+      if (m.ytd < 0) tags.push({ t: 'Reversal forming', k: 'good' });
+    } else mom = clamp((10 + m.mom3m) * 0.4, 0, 25);
+
+    const above50 = m.price > m.ma50, golden = m.ma50 > m.ma200;
+    let trend = above50 && !golden ? 20 : above50 ? 14 : golden ? 5 : 3;
+    if (above50 && !golden) tags.push({ t: 'Early reversal setup', k: 'good' });
+    if (!golden && Math.abs(m.ma50 - m.ma200) / m.ma200 < 0.02) {
+      tags.push({ t: 'Golden cross forming', k: 'watch' });
+      trend = Math.min(20, trend + 3);
+    }
+
+    const pos = rangePos(m);
+    let range;
+    if (pos >= 0.1 && pos <= 0.55) { range = clamp(15 - Math.abs(pos - 0.3) * 20, 8, 15); tags.push({ t: 'Bouncing off lows', k: 'good' }); }
+    else if (pos < 0.1) range = 4;
+    else range = clamp(10 - (pos - 0.55) * 25, 0, 10);
+
+    if (m.ytd < -50 || m.rsi < 20) tags.push({ t: 'Distressed — high risk', k: 'risk' });
+    return { score: Math.round(clamp(rsiScore + washout + mom + trend + range, 0, 100)), tags };
+  }
+
+  function short(m, b) {
+    const tags = [];
+    let rsiScore = clamp(20 - Math.abs(m.rsi - 52) * 0.55, 0, 20);
+    if (m.rsi < 25) rsiScore *= 0.3;
+    if (m.rsi > 75) rsiScore *= 0.3;
+
+    const gap = b.ytd - m.ytd;
+    let weak = gap > 0 ? clamp(gap / 45 * 20, 0, 20) : 0;
+    if (m.ytd < -55) weak *= 0.4;
+
+    let mom;
+    if (m.mom3m < 0) { mom = clamp(-m.mom3m / 15 * 25, 0, 25); tags.push({ t: 'Momentum breakdown', k: 'good' }); }
+    else mom = clamp((10 - m.mom3m) * 0.4, 0, 25);
+
+    const below50 = m.price < m.ma50, death = m.ma50 < m.ma200;
+    const trend = below50 && death ? 20 : below50 ? 14 : death ? 5 : 3;
+    if (below50 && death) tags.push({ t: 'Confirmed downtrend', k: 'good' });
+    else if (below50) tags.push({ t: 'Death cross forming', k: 'watch' });
+
+    const pos = rangePos(m);
+    const room = pos >= 0.35 ? clamp(15 - Math.abs(pos - 0.75) * 15, 6, 15) : clamp(pos * 15, 0, 6);
+
+    if (m.rsi < 25 || pos < 0.08) tags.push({ t: 'Squeeze risk — near lows', k: 'risk' });
+    return { score: Math.round(clamp(rsiScore + weak + mom + trend + room, 0, 100)), tags };
+  }
+
+  // Mirror of momentum(): already falling and likely to keep falling
+  function downtrend(m, b) {
+    const tags = [];
+    const down = m.price < m.ma50 && m.ma50 < m.ma200;
+    const trend = down ? (m.ma50Slope < 0 ? 25 : 18)
+      : m.price < m.ma50 ? 10
+      : m.ma50 < m.ma200 ? 6 : 0;
+    if (down) tags.push({ t: 'Downtrend intact', k: 'good' });
+
+    const rs = b.mom3m - m.mom3m;
+    const rsScore = clamp(rs / 20 * 25, 0, 25);
+    if (rs >= 10) tags.push({ t: 'Laggard vs S&P', k: 'good' });
+
+    let rsiScore = clamp(20 - Math.abs(m.rsi - 38) * 0.8, 0, 20);
+    if (m.rsi < 22) rsiScore *= 0.3;
+
+    const pos = rangePos(m);
+    const lowScore = clamp((0.4 - pos) / 0.4 * 15, 0, 15);
+    if (pos <= 0.1) tags.push({ t: 'Near 52-week low', k: 'good' });
+
+    const ext = (m.ma50 - m.price) / m.atr; // distance below the 50-day, in ATRs
+    const extScore = ext < 0 ? 0 : ext <= 3 ? 15 : clamp(15 - (ext - 3) * 5, 0, 15);
+    if (down && ext >= 0 && ext <= 1) tags.push({ t: 'Bounce into 50-day', k: 'watch' });
+    if (ext > 5 || m.rsi < 25) tags.push({ t: 'Oversold — squeeze risk', k: 'risk' });
+
+    return { score: Math.round(clamp(trend + rsScore + rsiScore + lowScore + extScore, 0, 100)), tags };
+  }
+
+  // Two continuation lenses (trend keeps going) and two reversal lenses (trend turns)
+  const LENSES = {
+    momentum: { score: momentum, side: 'long' },
+    turnaround: { score: turnaround, side: 'long' },
+    downtrend: { score: downtrend, side: 'short' },
+    rollover: { score: short, side: 'short' },
+  };
+
+  /* ATR-based plan: stop 2 ATR away, target at 2x the risk (2:1).
+     Flags the nearest level between entry and target that could cap the move. */
+  function plan(m, side, riskDollars) {
+    const entry = m.price, a = m.atr, dir = side === 'long' ? 1 : -1;
+    const stop = entry - dir * 2 * a;
+    const risk = Math.abs(entry - stop);
+    const target = entry + dir * 2 * risk;
+    const levels = side === 'long'
+      ? [{ name: '200-day average', v: m.ma200 }, { name: '50-day average', v: m.ma50 }, { name: '52-week high', v: m.high52 }]
+          .filter(x => x.v > entry * 1.005 && x.v < target).sort((x, y) => x.v - y.v)
+      : [{ name: '200-day average', v: m.ma200 }, { name: '50-day average', v: m.ma50 }, { name: '52-week low', v: m.low52 }]
+          .filter(x => x.v < entry * 0.995 && x.v > target).sort((x, y) => y.v - x.v);
+    const wall = levels[0] || null;
+    const shares = risk > 0 ? Math.floor(riskDollars / risk) : 0;
+    return {
+      side, entry, stop, target, risk,
+      stopPct: (stop / entry - 1) * 100,
+      targetPct: (target / entry - 1) * 100,
+      wall,
+      rrToWall: wall ? Math.abs(wall.v - entry) / risk : null,
+      shares,
+      size: shares * entry,
+    };
+  }
+
+  /* Confidence and thesis.
+     Confidence = how strongly the price signals agree on this trade (0-100), minus known risks.
+     It is not a probability of profit. */
+  const $f = x => (x >= 1000 ? x.toLocaleString('en-US', { maximumFractionDigits: 0 }) : x.toFixed(2));
+  const pf = x => `${x > 0 ? '+' : ''}${x.toFixed(1)}%`;
+  const CONTINUATION = { momentum: true, downtrend: true };
+
+  function assess(sym, m, b, lensKey, p, opts = {}) {
+    const side = LENSES[lensKey].side, dir = side === 'long' ? 1 : -1;
+    const scores = Object.fromEntries(Object.entries(LENSES).map(([k, L]) => [k, L.score(m, b)]));
+    const score = scores[lensKey].score;
+    const rs = m.mom3m - b.mom3m;
+    const fromLow = (m.price / m.low52 - 1) * 100, fromHigh = (m.price / m.high52 - 1) * 100;
+    const L = side === 'long';
+    const checks = [
+      [dir * (m.price - m.ma50) > 0, L ? `Above its 50-day ($${$f(m.ma50)})` : `Below its 50-day ($${$f(m.ma50)})`, L ? `Still below its 50-day ($${$f(m.ma50)})` : `Still above its 50-day ($${$f(m.ma50)})`],
+      [dir * m.ma50Slope > 0, L ? '50-day average is rising' : '50-day average is falling', L ? '50-day average is still falling' : '50-day average is still rising'],
+      [dir * m.mom1m > 0, `${pf(m.mom1m)} over the last month`, `${pf(m.mom1m)} over the last month, against the trade`],
+      [dir * rs > 0, L ? `Beating the S&P by ${rs.toFixed(1)} pts over 3 months` : `Trailing the S&P by ${(-rs).toFixed(1)} pts over 3 months`,
+        L ? `Trailing the S&P by ${(-rs).toFixed(1)} pts over 3 months` : `Beating the S&P by ${rs.toFixed(1)} pts over 3 months`],
+      [L ? m.rsi < 72 : m.rsi > 28, L ? `RSI ${m.rsi.toFixed(0)}, not overbought` : `RSI ${m.rsi.toFixed(0)}, not oversold`, L ? `RSI ${m.rsi.toFixed(0)}, overbought` : `RSI ${m.rsi.toFixed(0)}, oversold`],
+      CONTINUATION[lensKey]
+        ? [dir * (m.ma50 - m.ma200) > 0, L ? '50-day above the 200-day: long-term trend agrees' : '50-day below the 200-day: long-term trend agrees', L ? '50-day still below the 200-day' : '50-day still above the 200-day']
+        : [dir * m.mom3m > 0, `${pf(m.mom3m)} over 3 months: the turn has started`, `${pf(m.mom3m)} over 3 months: no turn yet`],
+    ];
+    const pros = checks.filter(c => c[0]).map(c => c[1]);
+    const cons = checks.filter(c => !c[0]).map(c => c[2]);
+    let pen = 0;
+    if (opts.earnSoon) { pen += 20; cons.unshift(`Earnings ${opts.earnDays === 0 ? 'today' : `in ${opts.earnDays} day${opts.earnDays === 1 ? '' : 's'}`}: the report can gap the stock right past your stop`); }
+    for (const t of scores[lensKey].tags) if (t.k === 'risk') { pen += 10; cons.push(t.t); }
+    if (p.wall && p.rrToWall < 1.5) { pen += 10; cons.push(`${p.wall.name} at $${$f(p.wall.v)} sits before the target, and price often stalls there`); }
+    const other = Object.entries(scores).filter(([k]) => LENSES[k].side !== side).sort((x, y) => y[1].score - x[1].score)[0];
+    if (other && other[1].score >= score - 10) { pen += 10; cons.push(`Mixed signals: it also scores ${other[1].score} as a ${side === 'long' ? 'short' : 'long'} setup`); }
+
+    const agree = pros.length / checks.length;
+    const conf = Math.round(clamp(score * 0.55 + agree * 45 - pen, 0, 100));
+    const level = conf >= 70 ? 'High' : conf >= 50 ? 'Medium' : 'Low';
+
+    const above50 = m.price > m.ma50;
+    const lead = {
+      momentum: `${sym} is in an uptrend: ${pf(m.ytd)} YTD and ${pf(m.mom3m)} over 3 months, ${rs >= 0 ? `${rs.toFixed(1)} pts ahead of` : `${(-rs).toFixed(1)} pts behind`} the S&P, ${fromHigh > -1 ? 'at' : `${(-fromHigh).toFixed(0)}% below`} its 52-week high. The bet: strength keeps attracting buyers.`,
+      turnaround: `${sym} has lagged, ${pf(m.ytd)} YTD against the S&P's ${pf(b.ytd)}, but it's turning: ${pf(m.mom3m)} over 3 months${above50 ? ` and back above its 50-day` : ''}. The bet: the selling is done and it catches up.`,
+      downtrend: `${sym} is in a downtrend: ${pf(m.ytd)} YTD and ${pf(m.mom3m)} over 3 months, ${rs <= 0 ? `${(-rs).toFixed(1)} pts behind` : `${rs.toFixed(1)} pts ahead of`} the S&P, ${fromLow < 1 ? 'at' : `${fromLow.toFixed(0)}% above`} its 52-week low. The bet: weakness keeps attracting sellers.`,
+      rollover: `${sym} is rolling over: ${pf(m.mom3m)} over 3 months${!above50 ? ' and now below its 50-day' : ''}, but still ${fromLow.toFixed(0)}% above its 52-week low. The bet: it gives back more of its earlier gains.`,
+    }[lensKey];
+    const wrong = `It's wrong if it closes ${L ? 'below' : 'above'} $${$f(p.stop)} (${pf(p.stopPct)}). Target $${$f(p.target)} (${pf(p.targetPct)}).`;
+    return { conf, level, pros, cons, thesis: `${lead} ${wrong}` };
+  }
+
+  // Calendar days from local today to a 'YYYY-MM-DD' date
+  function daysUntil(dateStr, today = new Date()) {
+    const [y, mo, d] = dateStr.split('-').map(Number);
+    const t = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    return Math.round((new Date(y, mo - 1, d) - t) / 86400000);
+  }
+
+  // Small CSV parser that handles quoted fields
+  function parseCSV(text) {
+    const rows = [];
+    let row = [], f = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) {
+        if (ch === '"' && text[i + 1] === '"') { f += '"'; i++; }
+        else if (ch === '"') q = false;
+        else f += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === ',') { row.push(f); f = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        row.push(f); f = '';
+        if (row.some(x => x !== '')) rows.push(row);
+        row = [];
+      } else f += ch;
+    }
+    row.push(f);
+    if (row.some(x => x !== '')) rows.push(row);
+    return rows;
+  }
+
+  return { rsi, atr, metrics, momentum, turnaround, downtrend, short, rollover: short, LENSES, plan, assess, daysUntil, parseCSV, rangePos, clamp };
+})();
+if (typeof module !== 'undefined') module.exports = Engine;
+
+</script>
+<script>
+/* Turnaround Scanner app: data fetching, storage and rendering. Needs Engine. */
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const pad = n => String(n).padStart(2, '0');
+const localDay = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const utcDay = () => new Date().toISOString().slice(0, 10);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const BATCH = 8;            // Twelve Data free plan: 8 credits a minute
+const DAILY_CAP = 800;      // and 800 a day, reset at midnight UTC
+const SP500_CSV = [
+  'https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv',
+  'https://raw.githubusercontent.com/datasets/s-and-p-500-companies/master/data/constituents.csv',
+];
+// Nasdaq-100 as of mid-2026. Membership changes each December; edit freely.
+const NDX = ('AAPL MSFT NVDA AMZN GOOGL META AVGO TSLA COST NFLX PLTR AMD ASML CSCO TMUS AZN LIN PEP INTU ISRG TXN QCOM ' +
+  'BKNG AMGN ADBE AMAT SHOP PDD GILD HON CMCSA MU LRCX PANW ADP KLAC APP ADI MELI VRTX CRWD SBUX INTC CEG MSTR DASH ' +
+  'ORLY CDNS SNPS MDLZ CTAS ABNB FTNT MAR PYPL REGN ADSK MRVL ROP AXON WDAY CSX AEP NXPI CHTR PCAR MNST FAST PAYX ROST ' +
+  'CPRT DDOG KDP TTWO ZS EXC IDXX BKR VRSK XEL FANG CCEP EA CTSH KHC ODFL GEHC TTD CSGP DXCM BIIB ON CDW GFS WBD ARM ' +
+  'TRI MCHP TEAM LULU').split(' ');
+
+const LENS_INFO = {
+  all: { label: 'All setups', blurb: 'Every stock ranked by its strongest setup, long or short, continuation or reversal. The plan on each card follows that setup.' },
+  momentum: { label: 'Up momentum', blurb: 'Continuation up: in an uptrend, beating the S&P, near highs, not overextended.' },
+  turnaround: { label: 'Turnaround', blurb: 'Reversal up: lagging YTD, but 3-month momentum and price vs the 50-day have flipped up.' },
+  downtrend: { label: 'Down momentum', blurb: 'Continuation down: in a downtrend, lagging the S&P, near lows, not yet stretched too far below the 50-day.' },
+  rollover: { label: 'Rollover', blurb: 'Reversal down: just broke below its 50-day and lagging, with room to fall before its lows.' },
+};
+
+/* ---------- storage (this browser only) ---------- */
+const load = (k, d) => { try { return Object.assign(d, JSON.parse(localStorage.getItem(k)) || {}); } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } };
+
+const S = load('tscan.settings', {
+  tdKey: '', avKey: '', risk: 100, windowDays: 21, minPrice: 10, minDolVolM: 20,
+  universe: 'index', watch: [], lens: 'all', hideEarn: false,
+});
+if (S.lens === 'short') S.lens = 'rollover';          // renamed from the first version
+if (!LENS_INFO[S.lens]) S.lens = 'all';
+const C = load('tscan.cache', {
+  data: {}, errors: {}, bench: null,
+  earn: { day: '', map: {} }, uni: { day: '', list: [], meta: {}, source: '' }, credits: { day: '', n: 0 },
+});
+const saveS = () => save('tscan.settings', S);
+const saveC = () => save('tscan.cache', C);
+
+/* ---------- universe ---------- */
+async function ensureUniverse() {
+  const fresh = C.uni.list.length && (Date.now() - new Date(C.uni.day)) < 7 * 864e5;
+  if (fresh) return;
+  for (const url of SP500_CSV) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) continue;
+      const rows = Engine.parseCSV(await res.text());
+      const head = rows[0].map(h => h.trim().toLowerCase());
+      const iSym = head.indexOf('symbol'), iName = head.findIndex(h => h === 'security' || h === 'name'), iSec = head.findIndex(h => h.includes('sector'));
+      if (iSym < 0) continue;
+      const meta = {};
+      for (const r of rows.slice(1)) {
+        const sym = (r[iSym] || '').trim().toUpperCase();
+        if (sym) meta[sym] = { n: (r[iName] || '').trim(), s: (r[iSec] || '').trim() };
+      }
+      if (Object.keys(meta).length < 400) continue;
+      for (const t of NDX) if (!meta[t]) meta[t] = { n: '', s: '' };
+      C.uni = { day: localDay(), list: Object.keys(meta).sort(), meta, source: 'sp+ndx' };
+      saveC();
+      return;
+    } catch { /* try the next source */ }
+  }
+  if (!C.uni.list.length) {
+    const meta = {};
+    NDX.forEach(t => meta[t] = { n: '', s: '' });
+    C.uni = { day: '', list: [...NDX], meta, source: 'ndx-only' };
+    note('Couldn’t download the S&P 500 list, so the full scan covers the Nasdaq-100 only for now. Add any other tickers to your watchlist.', 'warn');
+  }
+}
+
+/* ---------- earnings (Alpha Vantage, one call a day) ---------- */
+async function fetchEarnings() {
+  if (!S.avKey || C.earn.day === localDay()) return;
+  try {
+    const res = await fetch(`https://www.alphavantage.co/query?function=EARNINGS_CALENDAR&horizon=3month&apikey=${encodeURIComponent(S.avKey)}`);
+    const text = await res.text();
+    if (text.trim().startsWith('{')) {
+      const j = JSON.parse(text);
+      throw new Error(j.Information || j.Note || j['Error Message'] || 'unexpected reply');
+    }
+    const rows = Engine.parseCSV(text);
+    const head = rows[0].map(h => h.trim());
+    const iSym = head.indexOf('symbol'), iDate = head.indexOf('reportDate');
+    const today = localDay(), map = {};
+    for (const r of rows.slice(1)) {
+      const sym = (r[iSym] || '').trim().toUpperCase(), d = (r[iDate] || '').trim();
+      if (sym && /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= today && (!map[sym] || d < map[sym])) map[sym] = d;
+    }
+    C.earn = { day: localDay(), map };
+    saveC();
+  } catch (e) {
+    note(`Earnings dates didn’t load (${e.message}). Scores still work; earnings flags are off until the next scan.`, 'warn');
+  }
+}
+
+/* ---------- price history (Twelve Data) ---------- */
+function toBars(values) {
+  return values.slice().reverse().map(v => ({
+    d: v.datetime.slice(0, 10), o: +v.open, h: +v.high, l: +v.low, c: +v.close, v: +v.volume || 0,
+  })).filter(b => isFinite(b.c) && b.c > 0);
+}
+
+async function fetchBatch(syms) {
+  const url = `https://api.twelvedata.com/time_series?symbol=${syms.map(encodeURIComponent).join(',')}` +
+    `&interval=1day&outputsize=300&apikey=${encodeURIComponent(S.tdKey)}`;
+  const j = await (await fetch(url)).json();
+  if (j && j.code && !j.values && !j[syms[0]]) {
+    const msg = j.message || `error ${j.code}`;
+    const err = new Error(msg);
+    err.kind = j.code === 429 ? (/day|daily/i.test(msg) ? 'daily' : 'minute') : j.code === 401 ? 'key' : 'other';
+    throw err;
+  }
+  return syms.length === 1 ? { [syms[0]]: j } : j;
+}
+
+function useCredits(n) {
+  if (C.credits.day !== utcDay()) C.credits = { day: utcDay(), n: 0 };
+  C.credits.n += n;
+}
+const creditsLeft = () => (C.credits.day === utcDay() ? DAILY_CAP - C.credits.n : DAILY_CAP);
+
+/* ---------- scan loop ---------- */
+let scanning = false, stopAsked = false, wake = null, prog = null;
+
+function targetList() {
+  return S.universe === 'watch' ? S.watch.slice() : C.uni.list.slice();
+}
+
+async function scan(force) {
+  if (scanning) return;
+  if (!S.tdKey) { openPanel('setup'); note('Add your free Twelve Data key first.', 'warn'); return; }
+  scanning = true; stopAsked = false; clearNotes(); render();
+  try { wake = await navigator.wakeLock?.request('screen'); } catch { wake = null; }
+
+  await ensureUniverse();
+  await fetchEarnings();
+  const today = localDay();
+  const list = targetList().filter(s => s !== 'SPY');
+  const failedToday = s => C.errors[s] && C.errors[s].d === today;
+  const todo = list.filter(s => force || ((!C.data[s] || C.data[s].fetched !== today) && !failedToday(s)));
+  if (!C.bench || C.bench.fetched !== today || force) todo.unshift('SPY');
+  if (!todo.length) note('Everything is already up to date for today.', 'ok');
+
+  prog = { done: 0, total: todo.length, last: '' };
+  render();
+  let i = 0;
+  while (i < todo.length && !stopAsked) {
+    if (creditsLeft() < 1) { note('You’ve used today’s 800 free Twelve Data credits. They reset at midnight UTC (4 pm Pacific). Tap Scan again after that to pick up where you left off.', 'warn'); break; }
+    const chunk = todo.slice(i, i + Math.min(BATCH, creditsLeft()));
+    const t0 = Date.now();
+    let payload;
+    try {
+      payload = await fetchBatch(chunk);
+      useCredits(chunk.length);
+    } catch (e) {
+      if (e.kind === 'minute') { await waitOut(62000); continue; }
+      if (e.kind === 'daily') { C.credits = { day: utcDay(), n: DAILY_CAP }; saveC(); note('Twelve Data says today’s free credits are used up. They reset at midnight UTC (4 pm Pacific); scan again after that and it resumes.', 'warn'); break; }
+      if (e.kind === 'key') { note('Twelve Data didn’t accept that API key. Check it in Setup.', 'error'); openPanel('setup'); break; }
+      if (e instanceof TypeError) { note('Couldn’t reach Twelve Data. Check your connection, then tap Scan to resume.', 'error'); break; }
+      note(`Twelve Data error: ${e.message}`, 'error'); break;
+    }
+    for (const sym of chunk) {
+      const r = payload[sym];
+      try {
+        if (!r || r.status === 'error' || !r.values) throw new Error(r?.message || 'no data');
+        const m = Engine.metrics(toBars(r.values));
+        if (sym === 'SPY') C.bench = { ytd: m.ytd, mom3m: m.mom3m, date: m.date, fetched: today };
+        else { C.data[sym] = { m, fetched: today }; delete C.errors[sym]; }
+      } catch (err) {
+        if (sym !== 'SPY') C.errors[sym] = { m: String(err.message).slice(0, 120), d: today };
+      }
+    }
+    i += chunk.length;
+    prog.done = i;
+    prog.last = chunk[chunk.length - 1];
+    saveC(); render();
+    if (i < todo.length && !stopAsked) await waitOut(61000 - (Date.now() - t0));
+  }
+  scanning = false; prog = null;
+  try { await wake?.release(); } catch { /* already released */ }
+  render();
+}
+
+async function waitOut(ms) {
+  const end = Date.now() + Math.max(0, ms);
+  while (Date.now() < end && !stopAsked) await sleep(250);
+}
+
+/* ---------- results ---------- */
+function rowsForLens() {
+  if (!C.bench) return [];
+  const pool = S.universe === 'watch' ? S.watch : Object.keys(C.data);
+  const out = [];
+  for (const sym of pool) {
+    const d = C.data[sym];
+    if (!d) continue;
+    const m = d.m;
+    if (m.price < S.minPrice || m.dollarVol < S.minDolVolM * 1e6) continue;
+    const earnDate = C.earn.map[sym];
+    const earnDays = earnDate ? Engine.daysUntil(earnDate) : null;
+    const earnSoon = earnDays !== null && earnDays >= 0 && earnDays <= S.windowDays;
+    if (S.hideEarn && earnSoon) continue;
+    const keys = S.lens === 'all' ? Object.keys(Engine.LENSES) : [S.lens];
+    let best = null;
+    for (const k of keys) {
+      const r = Engine.LENSES[k].score(m, C.bench);
+      const plan = Engine.plan(m, Engine.LENSES[k].side, S.risk);
+      const a = Engine.assess(sym, m, C.bench, k, plan, { earnSoon, earnDays });
+      if (!best || a.conf > best.a.conf || (a.conf === best.a.conf && r.score > best.score)) best = { ...r, lens: k, plan, a };
+    }
+    out.push({ sym, m, score: best.score, tags: best.tags, lens: best.lens, earnDate, earnDays, earnSoon, plan: best.plan, a: best.a });
+  }
+  return out.sort((x, y) => y.a.conf - x.a.conf || y.score - x.score);
+}
+
+/* ---------- formatting ---------- */
+const money = x => (x >= 1000 ? x.toLocaleString('en-US', { maximumFractionDigits: 0 }) : x.toFixed(2));
+const pct = (x, dp = 1) => (isFinite(x) ? `${x > 0 ? '+' : ''}${x.toFixed(dp)}%` : '—');
+const tone = x => (x > 0 ? 'up' : x < 0 ? 'dn' : '');
+const scoreTone = s => (s >= 70 ? 'hi' : s >= 45 ? 'mid' : 'lo');
+const niceDate = d => { const [y, mo, dd] = d.split('-').map(Number); return new Date(y, mo - 1, dd).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
+
+function card(r) {
+  const { sym, m, score, tags, plan: p } = r;
+  const meta = C.uni.meta[sym] || {};
+  const starred = S.watch.includes(sym);
+  const rs = m.mom3m - C.bench.mom3m;
+  const rsiPos = Engine.clamp(m.rsi, 0, 100);
+  const rangePct = Engine.rangePos(m) * 100;
+  const allTags = [...tags];
+  if (r.earnSoon) allTags.unshift({ t: r.earnDays === 0 ? 'Earnings today' : `Earnings in ${r.earnDays} day${r.earnDays === 1 ? '' : 's'}`, k: 'risk' });
+  const sideWord = p.side === 'long' ? 'Long' : 'Short';
+  const wallLine = p.wall
+    ? `<p class="wall">${esc(p.wall.name)} at $${money(p.wall.v)} sits before the target — only ${p.rrToWall.toFixed(1)}:1 to there.</p>` : '';
+  const earnLine = r.earnDate && !r.earnSoon ? `<span class="muted">Next earnings ${esc(niceDate(r.earnDate))}</span>` : '';
+  return `
+  <article class="card" data-sym="${esc(sym)}">
+    <header class="ch">
+      <div class="dial ${scoreTone(r.a.conf)}" style="--p:${r.a.conf}"><b>${r.a.conf}</b></div>
+      <div class="who">
+        <h3>${esc(sym)}<span class="px">$${money(m.price)}</span></h3>
+        <p class="muted">${esc(meta.n || '')}${meta.n && meta.s ? ' · ' : ''}${esc(meta.s || '')}</p>
+        <p class="conf ${r.a.level.toLowerCase()}">${esc(r.a.level)} confidence · ${r.a.conf}<span class="muted"> · setup score ${score}</span></p>
+      </div>
+      <button class="star ${starred ? 'on' : ''}" data-star="${esc(sym)}" aria-label="${starred ? 'Remove from' : 'Add to'} watchlist">${starred ? '★' : '☆'}</button>
+    </header>
+    ${allTags.length ? `<div class="tags">${allTags.map(t => `<span class="tag ${t.k}">${esc(t.t)}</span>`).join('')}</div>` : ''}
+    <p class="thesis">${esc(r.a.thesis)}</p>
+    <details class="why"><summary>For it (${r.a.pros.length}) · Against it (${r.a.cons.length})</summary>
+      <ul class="pros">${r.a.pros.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      ${r.a.cons.length ? `<ul class="cons">${r.a.cons.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    </details>
+    <dl class="stats">
+      <div><dt>YTD</dt><dd class="${tone(m.ytd)}">${pct(m.ytd)}</dd></div>
+      <div><dt>3 months</dt><dd class="${tone(m.mom3m)}">${pct(m.mom3m)}</dd></div>
+      <div><dt>vs S&amp;P (3 mo)</dt><dd class="${tone(rs)}">${isFinite(rs) ? `${rs > 0 ? '+' : ''}${rs.toFixed(1)} pts` : '—'}</dd></div>
+      <div><dt>1 month</dt><dd class="${tone(m.mom1m)}">${pct(m.mom1m)}</dd></div>
+    </dl>
+    <div class="meter">
+      <span class="ml">RSI ${m.rsi.toFixed(0)}</span>
+      <div class="track rsi"><i style="left:${rsiPos}%"></i></div>
+    </div>
+    <div class="meter">
+      <span class="ml">${rangePct.toFixed(0)}% up its 52-week range</span>
+      <div class="track rng"><s style="width:${rangePct}%"></s><i style="left:${rangePct}%"></i></div>
+      <span class="ends"><span>$${money(m.low52)}</span><span>$${money(m.high52)}</span></span>
+    </div>
+    <p class="mas muted">50-day $${money(m.ma50)} ${m.ma50Slope >= 0 ? 'rising' : 'falling'} · 200-day $${money(m.ma200)} · ATR $${m.atr.toFixed(2)}</p>
+    <div class="plan ${p.side}">
+      <div class="pt"><span>${sideWord} plan · ${esc(LENS_INFO[r.lens].label)}</span>${earnLine}</div>
+      <div class="lv">
+        <div><small>Entry</small><b>$${money(p.entry)}</b></div>
+        <div><small>Stop</small><b class="dn">$${money(p.stop)}</b><em>${pct(p.stopPct)}</em></div>
+        <div><small>Target</small><b class="up">$${money(p.target)}</b><em>${pct(p.targetPct)}</em></div>
+      </div>
+      <p class="sz">${p.shares > 0 ? `${p.shares} share${p.shares === 1 ? '' : 's'} ($${money(p.size)}) risks $${money(S.risk)} at the stop` : `Stop is wider than your $${money(S.risk)} risk — skip or size up`} · 2:1 reward to risk</p>
+      ${wallLine}
+    </div>
+  </article>`;
+}
+
+/* ---------- notes ---------- */
+const notes = [];
+function note(text, kind = 'ok') { if (!notes.some(n => n.text === text)) notes.push({ text, kind }); renderNotes(); }
+function clearNotes() { notes.length = 0; renderNotes(); }
+function renderNotes() {
+  $('#notes').innerHTML = notes.map((n, i) => `<div class="note ${n.kind}"><span>${esc(n.text)}</span><button data-dismiss="${i}" aria-label="Dismiss">×</button></div>`).join('');
+}
+
+/* ---------- render ---------- */
+let shown = 25;
+
+function marketOpenNow() {
+  const ny = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
+  const mins = ny.getHours() * 60 + ny.getMinutes(), dow = ny.getDay();
+  return dow > 0 && dow < 6 && mins >= 570 && mins < 960;
+}
+
+function render() {
+  // status
+  const have = Object.keys(C.data).length;
+  const status = C.bench
+    ? `<b>${have.toLocaleString()}</b> stocks scanned · prices through <b>${esc(niceDate(C.bench.date))}</b> close · S&amp;P 500 <b class="${tone(C.bench.ytd)}">${pct(C.bench.ytd)}</b> YTD`
+    : 'No scan yet. Add your key in Setup, then tap Scan.';
+  $('#status').innerHTML = status + (marketOpenNow() && !scanning ? '<br><span class="muted">Market’s open, so today’s bar is still forming. Numbers settle after the 1 pm Pacific close.</span>' : '');
+
+  // scan controls
+  const list = targetList();
+  $('#uni-index').checked = S.universe === 'index';
+  $('#uni-watch').checked = S.universe === 'watch';
+  $('#uni-index-n').textContent = C.uni.list.length ? `${C.uni.list.length} stocks` : 'about 600 stocks';
+  $('#uni-watch-n').textContent = `${S.watch.length} stock${S.watch.length === 1 ? '' : 's'}`;
+  const stale = list.filter(s => (!C.data[s] || C.data[s].fetched !== localDay()) && !(C.errors[s] && C.errors[s].d === localDay())).length;
+  $('#scan-eta').textContent = scanning ? '' :
+    stale === 0 && list.length ? 'All up to date for today.' :
+    `${stale.toLocaleString()} to fetch · about ${Math.ceil((stale + 1) / BATCH)} min${stale > creditsLeft() ? ` · only ${creditsLeft()} free credits left today` : ''}`;
+  $('#scan-btn').hidden = scanning;
+  $('#stop-btn').hidden = !scanning;
+  $('#rescan').hidden = scanning || !have;
+  $('#prog').hidden = !prog;
+  if (prog) {
+    const left = prog.total - prog.done;
+    $('#prog-bar').style.width = `${prog.total ? prog.done / prog.total * 100 : 0}%`;
+    $('#prog-text').textContent = `${prog.done} of ${prog.total}${prog.last ? ` · last: ${prog.last}` : ''} · about ${Math.ceil(left / BATCH)} min left · keep this screen open`;
+  }
+
+  // lens tabs
+  document.querySelectorAll('[data-lens]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lens === S.lens)));
+  $('#lens-blurb').textContent = LENS_INFO[S.lens].blurb;
+  $('#hide-earn').checked = S.hideEarn;
+  $('#hide-earn-days').textContent = S.windowDays;
+
+  // results
+  const rows = rowsForLens();
+  const errs = Object.keys(C.errors).length;
+  $('#count').textContent = C.bench ? `${rows.length} pass your filters${errs ? ` · ${errs} couldn’t load` : ''}` : '';
+  $('#results').innerHTML = !C.bench
+    ? `<div class="empty"><p>Your ranked setups show up here as the scan runs — best first, each with an entry, stop and target.</p></div>`
+    : rows.length
+      ? rows.slice(0, shown).map(card).join('')
+      : `<div class="empty"><p>${S.universe === 'watch' && !S.watch.length ? 'Your watchlist is empty. Add tickers above, or star them from a full scan.' : 'Nothing passes your filters yet. Lower the minimum price or dollar volume in Setup, or let the scan finish.'}</p></div>`;
+  $('#more').hidden = rows.length <= shown;
+  $('#more').textContent = `Show ${Math.min(25, rows.length - shown)} more`;
+  $('#err-list').textContent = errs ? Object.entries(C.errors).slice(0, 40).map(([s, e]) => `${s}: ${e.m || e}`).join('\n') : '';
+  $('#err-wrap').hidden = !errs;
+
+  // setup fields
+  $('#td-key').value = S.tdKey; $('#av-key').value = S.avKey;
+  $('#risk').value = S.risk; $('#window').value = S.windowDays;
+  $('#min-price').value = S.minPrice; $('#min-dv').value = S.minDolVolM;
+  $('#watch').value = document.activeElement === $('#watch') ? $('#watch').value : S.watch.join(' ');
+  $('#earn-state').textContent = S.avKey
+    ? (C.earn.day ? `Earnings dates loaded ${C.earn.day === localDay() ? 'today' : C.earn.day} (${Object.keys(C.earn.map).length} upcoming).` : 'Earnings dates load on your next scan.')
+    : 'Without this key, earnings dates aren’t flagged.';
+}
+
+function openPanel(id) { const el = document.getElementById(id); if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+
+/* ---------- events ---------- */
+const num = (el, d) => { const v = parseFloat(el.value); return isFinite(v) && v >= 0 ? v : d; };
+$('#td-key').addEventListener('change', e => { S.tdKey = e.target.value.trim(); saveS(); render(); });
+$('#av-key').addEventListener('change', e => { S.avKey = e.target.value.trim(); C.earn.day = ''; saveS(); saveC(); render(); });
+$('#risk').addEventListener('change', e => { S.risk = num(e.target, 100); saveS(); render(); });
+$('#window').addEventListener('change', e => { S.windowDays = Math.round(num(e.target, 21)); saveS(); render(); });
+$('#min-price').addEventListener('change', e => { S.minPrice = num(e.target, 10); saveS(); render(); });
+$('#min-dv').addEventListener('change', e => { S.minDolVolM = num(e.target, 20); saveS(); render(); });
+$('#watch').addEventListener('change', e => {
+  S.watch = [...new Set(e.target.value.toUpperCase().split(/[\s,;]+/).map(s => s.replace(/[^A-Z0-9.\-]/g, '')).filter(Boolean))];
+  saveS(); render();
+});
+document.querySelectorAll('input[name=uni]').forEach(r => r.addEventListener('change', e => { S.universe = e.target.value; shown = 25; saveS(); render(); }));
+$('#hide-earn').addEventListener('change', e => { S.hideEarn = e.target.checked; saveS(); render(); });
+$('#scan-btn').addEventListener('click', () => scan(false));
+$('#rescan').addEventListener('click', () => scan(true));
+$('#stop-btn').addEventListener('click', () => { stopAsked = true; note('Scan paused. Tap Scan to pick up where it left off.', 'ok'); });
+$('#more').addEventListener('click', () => { shown += 25; render(); });
+document.querySelectorAll('[data-lens]').forEach(b => b.addEventListener('click', () => { S.lens = b.dataset.lens; shown = 25; saveS(); render(); }));
+document.addEventListener('click', e => {
+  const star = e.target.closest('[data-star]');
+  if (star) {
+    const s = star.dataset.star;
+    S.watch = S.watch.includes(s) ? S.watch.filter(x => x !== s) : [...S.watch, s];
+    saveS(); render();
+  }
+  const dis = e.target.closest('[data-dismiss]');
+  if (dis) { notes.splice(+dis.dataset.dismiss, 1); renderNotes(); }
+});
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && scanning && !wake) { try { wake = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ } }
+});
+
+if (!S.tdKey) $('#setup').open = true;
+render();
+}
+
+</script>
+</body>
+</html>
