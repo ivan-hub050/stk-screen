@@ -255,7 +255,8 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
       <label class="field"><span>Alpha Vantage API key <span class="muted">(earnings dates)</span></span><input type="password" id="av-key" autocomplete="off" spellcheck="false"><small id="earn-state"></small></label>
       <div class="grid2">
         <label class="field"><span>Amount per trade ($)</span><input type="number" id="invest" min="0" step="500" inputmode="decimal"><small>Sets shares and dollar gain/loss</small></label>
-        <label class="field"><span>Goal per trade (%)</span><input type="number" id="goal" min="0.5" step="0.5" inputmode="decimal"><small>Checked against each stock's usual move</small></label>
+        <label class="field"><span>Swing goal per trade (%)</span><input type="number" id="goal" min="0.5" step="0.5" inputmode="decimal"><small>Checked against each stock's usual move</small></label>
+        <label class="field"><span>Day-trade goal (%)</span><input type="number" id="day-goal" min="0.25" step="0.25" inputmode="decimal"><small>Used only on Day movers</small></label>
         <label class="field"><span>Holding period (trading days)</span><input type="number" id="hold" min="1" step="1" inputmode="numeric"><small>10 is about two weeks; earnings inside it get flagged</small></label>
         <label class="field"><span>Min price ($)</span><input type="number" id="min-price" min="0" step="1" inputmode="decimal"><small>Keeps penny stocks out</small></label>
         <label class="field"><span>Min daily $ volume ($M)</span><input type="number" id="min-dv" min="0" step="5" inputmode="decimal"><small>50-day average, for liquidity</small></label>
@@ -289,7 +290,7 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
       <p>Entry is the last close. The stop sits 2 ATRs away, which gives the trade room for normal daily noise. The target is twice that distance, so 2:1 reward to risk. If the 50-day, 200-day or 52-week high/low sits between entry and target, the card names it, because price often stalls there.</p>
       <p>Shares = your amount per trade ÷ the entry price. The card shows the dollars you'd lose at the stop and make at your goal and at the target. "Usually moves" is the stock's daily range (ATR) scaled to your holding period, a rough guide to how far it typically travels. If that's at least your goal, the goal fits; within 70% of it, it's a stretch; below that, it's unlikely. Hitting the goal on single trades doesn't mean the whole account grows that fast: some trades hit the stop.
       <h3>Day movers</h3>
-      <p>The 50 biggest movers today, both directions, ranked by six checks: a move of 2%+; volume at 1.5x+ its normal pace for this time of day; holding near the day's high (long) or low (short); on the right side of VWAP, the average price paid today; not already past 1.5x its usual daily range; and moving with its daily trend (needs a swing scan). Points come off if it's stretched far from VWAP. The stop sits just past VWAP, 0.3–0.75 of a usual day's range away; the target is twice that. Every day trade closes by the bell.</p>
+      <p>The 50 biggest movers today, both directions, ranked by six checks: a move of 2%+; volume at 1.5x+ its normal pace for this time of day; holding near the day's high (long) or low (short); on the right side of VWAP, the average price paid today; not already past 1.5x its usual daily range; and moving with its daily trend (needs a swing scan). Points come off if it's stretched far from VWAP. The stop sits just past VWAP, 0.3–0.75 of a usual day's range away; the target is twice that. Every day trade closes by the bell. Day movers use their own goal (1% by default), separate from the swing goal.</p>
       <p>These are mechanical starting points, not advice. They don't know about news, guidance, debt or sector moves. Check the chart and the business before you size a trade. Shorts can lose more than you put in.</p>
     </div>
   </details>
@@ -735,10 +736,14 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 
 const S = load('tscan.settings', {
   tdKey: '', avKey: '', invest: 5000, goalPct: 5, holdDays: 10, goalOnly: false, minPrice: 10, minDolVolM: 20,
-  universe: 'index', watch: [], lens: 'all', hideEarn: false, apKey: '', apSecret: '', mode: 'swing', dayDir: 'all', daySort: 'conf',
+  universe: 'index', watch: [], lens: 'all', hideEarn: false, apKey: '', apSecret: '', mode: 'swing', dayDir: 'all', daySort: 'conf', dayGoalPct: 1,
 });
 if (S.lens === 'short') S.lens = 'rollover';          // renamed from the first version
 delete S.risk; delete S.windowDays;                   // replaced by invest / holdDays
+if (!S.dayGoalSet) {                                   // day trades now have their own goal
+  if (S.goalPct === 1 && S.holdDays === 1) { S.goalPct = 5; S.holdDays = 10; }
+  S.dayGoalSet = true; save('tscan.settings', S);
+}
 const earnWindow = () => Math.ceil(S.holdDays * 7 / 5); // trading days -> calendar days
 if (!LENS_INFO[S.lens]) S.lens = 'all';
 const C = load('tscan.cache', {
@@ -1189,7 +1194,7 @@ function render() {
   $('#ap-key').value = S.apKey; $('#ap-secret').value = S.apSecret;
   $('#ap-state').textContent = haveAlpaca() ? 'Alpaca is set: fast scans and Day movers are on.' : 'Add both to turn on fast scans and Day movers.';
   renderDay();
-  $('#invest').value = S.invest; $('#goal').value = S.goalPct; $('#hold').value = S.holdDays;
+  $('#invest').value = S.invest; $('#goal').value = S.goalPct; $('#hold').value = S.holdDays; $('#day-goal').value = S.dayGoalPct;
   $('#min-price').value = S.minPrice; $('#min-dv').value = S.minDolVolM;
   $('#watch').value = document.activeElement === $('#watch') ? $('#watch').value : S.watch.join(' ');
   $('#earn-state').textContent = S.avKey
@@ -1200,7 +1205,7 @@ function render() {
 
 /* ---------- day movers render ---------- */
 function dayCard(sym, dm, news) {
-  const p = Engine.dayPlan(dm, S.invest, S.goalPct);
+  const p = Engine.dayPlan(dm, S.invest, S.dayGoalPct);
   const a = Engine.dayAssess(sym, dm, p);
   const meta = C.uni.meta[sym] || {};
   const starred = S.watch.includes(sym);
@@ -1280,7 +1285,7 @@ function renderDay() {
   if (S.dayDir === 'down') rows = rows.filter(([, d]) => d.change < 0);
   const scored = rows.map(([sym, dm]) => {
     const html = dayCard(sym, dm, C.day.news[sym]);
-    const conf = Engine.dayAssess(sym, dm, Engine.dayPlan(dm, S.invest, S.goalPct)).conf;
+    const conf = Engine.dayAssess(sym, dm, Engine.dayPlan(dm, S.invest, S.dayGoalPct)).conf;
     return { sym, dm, html, conf };
   });
   scored.sort((a, b) => S.daySort === 'move' ? Math.abs(b.dm.change) - Math.abs(a.dm.change) : b.conf - a.conf || Math.abs(b.dm.change) - Math.abs(a.dm.change));
@@ -1309,6 +1314,7 @@ document.querySelectorAll('[data-daysort]').forEach(b => b.addEventListener('cli
 $('#av-key').addEventListener('change', e => { S.avKey = e.target.value.trim(); C.earn.day = ''; saveS(); saveC(); render(); });
 $('#invest').addEventListener('change', e => { S.invest = num(e.target, 5000); saveS(); render(); });
 $('#goal').addEventListener('change', e => { S.goalPct = num(e.target, 5) || 5; saveS(); render(); });
+$('#day-goal').addEventListener('change', e => { S.dayGoalPct = num(e.target, 1) || 1; saveS(); render(); });
 $('#hold').addEventListener('change', e => { S.holdDays = Math.max(1, Math.round(num(e.target, 10))); saveS(); render(); });
 $('#goal-only').addEventListener('change', e => { S.goalOnly = e.target.checked; saveS(); render(); });
 $('#min-price').addEventListener('change', e => { S.minPrice = num(e.target, 10); saveS(); render(); });
