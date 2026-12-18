@@ -10,7 +10,7 @@
 <title>Turnaround Scanner</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{--bg:#0B0E13;--panel:#12161F;--sunk:#0E1219;--line:#262B36;--ink:#ECE8DE;--muted:#8B8F9A;--amber:#E3A53D;--bull:#4FD1B5;--bear:#E2596B;
 --disp:'Space Grotesk',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace}
@@ -179,6 +179,11 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
   .money em{display:block;font-style:normal;font-size:11.5px;color:var(--muted);white-space:nowrap}
   @media(max-width:420px){.money{grid-template-columns:repeat(2,minmax(0,1fr))}}
   #more{width:100%;margin-top:12px}
+  .mini{margin:12px 0 0;padding:8px 8px 6px;background:var(--sunk);border-radius:9px}
+  .mini svg{display:block;width:100%;height:auto}
+  .mini figcaption{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:4px}
+  .mini .k{display:inline-block;width:14px;height:0;border-top:2px solid var(--amber);vertical-align:middle;margin-right:5px}
+  .mini .k.a50{border-top:2px dashed var(--muted)}
   </style>
   <section aria-label="Results">
     <div class="rhead">
@@ -284,6 +289,8 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
       <p>The mirror of up momentum. Trend (25): price below a falling 50-day, which is below the 200-day. Lagging the S&amp;P over 3 months (25). RSI near 38 (20). Near the 52-week low (15). Not stretched: within 3 ATRs below the 50-day (15). "Oversold" flags squeeze risk.</p>
       <h3 class="dn">▼ Rollover, 0–100</h3>
       <p>RSI near 52, rolling over but not oversold (20). Lagging the S&amp;P YTD (20). Negative 3-month momentum (25). Below a 50-day that's under the 200-day (20). Still well above the 52-week low, so room to fall and less squeeze risk (15).</p>
+      <h3>Candlesticks and chart patterns</h3>
+      <p>Each scan also reads the daily candles. Candlestick patterns from the last 3 days: bullish/bearish engulfing, hammer, shooting star, morning/evening star, three white soldiers/black crows, plus doji and inside days (indecision). Chart patterns: higher highs and higher lows (or the reverse), double bottoms and tops, breakouts and breakdowns from a tight 20-day range, and bull/bear flags. Support and resistance come from real swing highs and lows. A pattern pointing the trade's way adds a few confidence points, one pointing against it subtracts, capped at ±10. Patterns are weaker evidence than trend and momentum, so they nudge the score rather than drive it. The mini chart shows the last 40 days, the 20- and 50-day averages, support, resistance, your stop and target, and triangles where a pattern fired.</p>
       <h3>Confidence and thesis</h3>
       <p>The big number on each card is confidence, not odds of profit. It blends the setup score with six checks: price vs the 50-day, the 50-day's direction, the last month's move, strength vs the S&amp;P, RSI not stretched, and the long-term trend (or, for reversals, whether the turn has started). It loses points for earnings inside your window, risk flags, a level sitting before the target, and mixed signals where the opposite trade scores almost as well. High is 70+, Medium 50–69. Results are sorted by confidence. The thesis is written from the same price data, so it knows nothing about news, guidance or the business.</p>
       <h3>Trade plan</h3>
@@ -392,7 +399,7 @@ const Engine = (() => {
       dollarVol: mean(v.slice(n - 50)) * price,
       atr: atr(h, l, c),
       // short-window fields for the Turnaround lens
-      v: 2,
+      v: 3,
       ma10: smaEnding(c, 10, n - 1),
       ma20: smaEnding(c, 20, n - 1),
       mom5: (price / c[n - 6] - 1) * 100,
@@ -400,6 +407,135 @@ const Engine = (() => {
       low10: Math.min(...l.slice(n - 10)),
       vol5: mean(v.slice(n - 5)),
       rsiMin10: Math.min(...rsiSeries(c).slice(-10)),
+      pat: patterns(bars),
+      chart: chartData(bars),
+    };
+  }
+
+
+  /* ---------- Patterns ----------
+     Candlesticks look at the last 3 bars; chart patterns at up to the last 120.
+     Each pattern: {name, dir (1 bullish, -1 bearish, 0 neutral), kind, strength, i (bar index), ago}. */
+  function patterns(bars) {
+    const n = bars.length, list = [];
+    const body = b => Math.abs(b.c - b.o), rng = b => Math.max(b.h - b.l, 1e-9);
+    const green = b => b.c > b.o, red = b => b.c < b.o;
+    const ret = (i, k) => bars[i].c / bars[i - k].c - 1;
+    const avgBody = mean(bars.slice(n - 20).map(body));
+    const add = (name, dir, kind, strength, i) => {
+      const item = { name, dir, kind, strength, i, ago: i == null ? null : n - 1 - i };
+      const at = list.findIndex(x => x.name === name);
+      if (at >= 0) list[at] = item; else list.push(item);   // keep the most recent sighting
+    };
+
+    for (let i = n - 3; i < n; i++) {
+      const b = bars[i], p = bars[i - 1], pp = bars[i - 2];
+      const downBefore = ret(i - 1, 5) < -0.03, upBefore = ret(i - 1, 5) > 0.03;
+      const upper = b.h - Math.max(b.o, b.c), lower = Math.min(b.o, b.c) - b.l;
+      if (red(p) && green(b) && b.o <= p.c && b.c >= p.o && body(b) > body(p) && downBefore) add('Bullish engulfing', 1, 'candle', 'signal', i);
+      if (green(p) && red(b) && b.o >= p.c && b.c <= p.o && body(b) > body(p) && upBefore) add('Bearish engulfing', -1, 'candle', 'signal', i);
+      if (lower >= 0.6 * rng(b) && upper <= 0.15 * rng(b) && downBefore) add('Hammer', 1, 'candle', 'signal', i);
+      if (upper >= 0.6 * rng(b) && lower <= 0.15 * rng(b) && upBefore) add('Shooting star', -1, 'candle', 'signal', i);
+      if (red(pp) && body(pp) > avgBody && body(p) < 0.5 * body(pp) && green(b) && b.c > (pp.o + pp.c) / 2 && ret(i - 2, 5) < -0.03) add('Morning star', 1, 'candle', 'signal', i);
+      if (green(pp) && body(pp) > avgBody && body(p) < 0.5 * body(pp) && red(b) && b.c < (pp.o + pp.c) / 2 && ret(i - 2, 5) > 0.03) add('Evening star', -1, 'candle', 'signal', i);
+      if ([pp, p, b].every(x => green(x) && body(x) >= 0.6 * rng(x)) && p.c > pp.c && b.c > p.c) add('Three white soldiers', 1, 'candle', 'signal', i);
+      if ([pp, p, b].every(x => red(x) && body(x) >= 0.6 * rng(x)) && p.c < pp.c && b.c < p.c) add('Three black crows', -1, 'candle', 'signal', i);
+      if (i === n - 1 && body(b) <= 0.1 * rng(b)) add('Doji: indecision', 0, 'candle', 'signal', i);
+      if (i === n - 1 && b.h <= p.h && b.l >= p.l) add('Inside day: coiling', 0, 'candle', 'signal', i);
+    }
+
+    // Swing highs and lows: a bar higher (lower) than the 3 bars on each side
+    const piv = [];
+    for (let i = Math.max(n - 120, 3); i < n - 3; i++) {
+      const b = bars[i];
+      let hi = true, lo = true;
+      for (let k = 1; k <= 3; k++) {
+        if (bars[i - k].h >= b.h || bars[i + k].h > b.h) hi = false;
+        if (bars[i - k].l <= b.l || bars[i + k].l < b.l) lo = false;
+      }
+      if (hi) piv.push({ t: 'H', i, v: b.h });
+      if (lo) piv.push({ t: 'L', i, v: b.l });
+    }
+    const price = bars[n - 1].c;
+    const touches = v => piv.filter(x => Math.abs(x.v / v - 1) <= 0.015).length;
+    const sups = piv.filter(x => x.t === 'L' && x.v < price * 0.995).sort((a, b) => b.v - a.v);
+    const ress = piv.filter(x => x.t === 'H' && x.v > price * 1.005).sort((a, b) => a.v - b.v);
+    const sup = sups[0] ? { v: sups[0].v, touches: touches(sups[0].v) } : null;
+    const res = ress[0] ? { v: ress[0].v, touches: touches(ress[0].v) } : null;
+
+    const H = piv.filter(x => x.t === 'H'), L = piv.filter(x => x.t === 'L');
+    let struct = 0;
+    if (H.length >= 2 && L.length >= 2) {
+      const [h1, h2] = H.slice(-2), [l1, l2] = L.slice(-2);
+      const up = x => x >= 1.01, dn = x => x <= 0.99;           // swings must differ by 1%+
+      if (up(h2.v / h1.v) && up(l2.v / l1.v)) struct = 1;
+      if (dn(h2.v / h1.v) && dn(l2.v / l1.v)) struct = -1;
+    }
+    if (struct === 1) add('Higher highs and higher lows', 1, 'chart', 'structure', null);
+    if (struct === -1) add('Lower highs and lower lows', -1, 'chart', 'structure', null);
+
+    // Double bottom / top from the last two swing lows / highs
+    const dbl = (pts, isBottom) => {
+      if (pts.length < 2) return;
+      const [a, b] = pts.slice(-2);
+      if (b.i - a.i < 8 || n - 1 - b.i > 40 || Math.abs(b.v / a.v - 1) > 0.03) return;
+      const mid = bars.slice(a.i + 1, b.i);
+      const neck = isBottom ? Math.max(...mid.map(x => x.h)) : Math.min(...mid.map(x => x.l));
+      const depth = isBottom ? neck / Math.max(a.v, b.v) - 1 : 1 - neck / Math.min(a.v, b.v);
+      if (depth < 0.05) return;
+      if (isBottom && price > neck) add('Double bottom: broke out', 1, 'chart', 'confirmed', b.i);
+      else if (isBottom && (price - b.v) / (neck - b.v) >= 0.5) add('Double bottom forming', 1, 'chart', 'forming', b.i);
+      if (!isBottom && price < neck) add('Double top: broke down', -1, 'chart', 'confirmed', b.i);
+      else if (!isBottom && (b.v - price) / (b.v - neck) >= 0.5) add('Double top forming', -1, 'chart', 'forming', b.i);
+    };
+    dbl(L, true); dbl(H, false);
+
+    // Breakout / breakdown from the prior 20-day range (needs a reasonably tight range)
+    const prior = bars.slice(n - 21, n - 1);
+    const hi20 = Math.max(...prior.map(x => x.h)), lo20 = Math.min(...prior.map(x => x.l));
+    const avgV = mean(bars.slice(n - 51, n - 1).map(x => x.v)), heavy = bars[n - 1].v >= 1.3 * avgV;
+    if ((hi20 - lo20) / lo20 <= 0.2) {
+      if (price > hi20) add(`Breakout from a 20-day range${heavy ? ' on heavy volume' : ''}`, 1, 'chart', heavy ? 'confirmed' : 'signal', n - 1);
+      if (price < lo20) add(`Breakdown from a 20-day range${heavy ? ' on heavy volume' : ''}`, -1, 'chart', heavy ? 'confirmed' : 'signal', n - 1);
+    }
+
+    // Flags: a sharp 3-12 day move (12%+), then 3-12 days of tight drift that gives back under half of it
+    const flag = dir => {
+      let best = null;
+      for (let e = n - 13; e <= n - 4; e++) {
+        for (let st = e - 12; st <= e - 3; st++) {
+          const move = dir * (bars[e].c / bars[st].c - 1);
+          if (move < 0.12) continue;
+          const seg = bars.slice(st, e + 1).map(x => x.c);
+          if (dir * (bars[e].c - (dir > 0 ? Math.max(...seg) : Math.min(...seg))) < 0) continue;
+          if (!best || move > best.move) best = { st, e, move };
+        }
+      }
+      if (!best) return;
+      const pole = Math.abs(bars[best.e].c - bars[best.st].c);
+      const fl = bars.slice(best.e + 1, n - 1);
+      if (fl.length < 2) return;
+      const fHi = Math.max(...fl.map(x => x.h)), fLo = Math.min(...fl.map(x => x.l));
+      const top = bars[best.e].c;
+      const holds = dir > 0 ? fLo >= top - 0.5 * pole && fHi <= top * 1.03 : fHi <= top + 0.5 * pole && fLo >= top * 0.97;
+      if (!holds || fHi - fLo > 0.6 * pole) return;
+      const broke = dir > 0 ? price > fHi : price < fLo;
+      add(`${dir > 0 ? 'Bull' : 'Bear'} flag${broke ? ': broke out' : ' forming'}`, dir, 'chart', broke ? 'confirmed' : 'forming', best.e);
+    };
+    flag(1); flag(-1);
+
+    return { list, sup, res, struct };
+  }
+
+  // Compact last-40-day candles plus 20/50-day average lines for the card chart
+  function chartData(bars) {
+    const n = bars.length, k = Math.min(40, n), r = x => Math.round(x * 100) / 100;
+    const c = bars.map(b => b.c);
+    const seg = bars.slice(n - k);
+    return {
+      o: seg.map(b => r(b.o)), h: seg.map(b => r(b.h)), l: seg.map(b => r(b.l)), c: seg.map(b => r(b.c)),
+      ma20: seg.map((_, j) => r(smaEnding(c, 20, n - k + j))), ma50: seg.map((_, j) => r(smaEnding(c, 50, n - k + j))),
+      start: n - k, d0: seg[0].d, d1: seg[k - 1].d,
     };
   }
 
@@ -538,10 +674,13 @@ const Engine = (() => {
     const stop = lvlDist >= a && lvlDist <= 3 * a ? stopLevel : entry - dir * 2 * a;
     const risk = Math.abs(entry - stop);
     const target = entry + dir * 2 * risk;
+    const swing = m.pat ? (side === 'long' ? m.pat.res : m.pat.sup) : null;
     const levels = side === 'long'
-      ? [{ name: '200-day average', v: m.ma200 }, { name: '50-day average', v: m.ma50 }, { name: '52-week high', v: m.high52 }]
+      ? [{ name: '200-day average', v: m.ma200 }, { name: '50-day average', v: m.ma50 }, { name: '52-week high', v: m.high52 },
+         swing && { name: `Resistance at a swing high${swing.touches > 1 ? ` (${swing.touches} touches)` : ''}`, v: swing.v }].filter(Boolean)
           .filter(x => x.v > entry * 1.005 && x.v < target).sort((x, y) => x.v - y.v)
-      : [{ name: '200-day average', v: m.ma200 }, { name: '50-day average', v: m.ma50 }, { name: '52-week low', v: m.low52 }]
+      : [{ name: '200-day average', v: m.ma200 }, { name: '50-day average', v: m.ma50 }, { name: '52-week low', v: m.low52 },
+         swing && { name: `Support at a swing low${swing.touches > 1 ? ` (${swing.touches} touches)` : ''}`, v: swing.v }].filter(Boolean)
           .filter(x => x.v < entry * 0.995 && x.v > target).sort((x, y) => y.v - x.v);
     const wall = levels[0] || null;
     const shares = entry > 0 ? Math.floor(invest / entry) : 0;
@@ -614,7 +753,9 @@ const Engine = (() => {
     const goalLine = `Usually moves about ${p.typicalMove.toFixed(1)}% in ${p.holdDays} trading days`;
     if (p.goalFit === 'fits') pros.push(`${goalLine}: room for your ${p.goalPct}% goal`);
     else cons.push(`${goalLine}, so your ${p.goalPct}% goal is ${p.goalFit === 'stretch' ? 'a stretch' : 'unlikely'} in that time`);
-    const conf = Math.round(clamp(score * 0.55 + agree * 45 - pen, 0, 100));
+    const pa = patternEffects(m.pat, dir);
+    pros.push(...pa.pros); cons.push(...pa.cons);
+    const conf = Math.round(clamp(score * 0.55 + agree * 45 - pen + pa.adj, 0, 100));
     const level = conf >= 70 ? 'High' : conf >= 50 ? 'Medium' : 'Low';
 
     const above50 = m.price > m.ma50;
@@ -626,7 +767,27 @@ const Engine = (() => {
     }[lensKey];
     const underLow = TURN && m.low10 && Math.abs(p.stop - (m.low10 - 0.25 * m.atr)) < 1e-9;
     const wrong = `It's wrong if it closes ${L ? 'below' : 'above'} $${$f(p.stop)} (${pf(p.stopPct)}${underLow ? ', just under the recent low' : ''}). Target $${$f(p.target)} (${pf(p.targetPct)}); your ${p.goalPct}% goal is $${$f(p.goalPrice)}.`;
-    return { conf, level, pros, cons, thesis: `${lead} ${wrong}` };
+    return { conf, level, pros, cons, thesis: `${lead}${pa.line} ${wrong}` };
+  }
+
+
+  /* How the chart patterns bear on a trade in direction dir: small confidence nudges (capped at ±10),
+     plus lines for the For/Against lists and one sentence for the thesis. */
+  function patternEffects(pat, dir) {
+    const out = { adj: 0, pros: [], cons: [], line: '' };
+    if (!pat || !pat.list) return out;
+    const when = x => (x.kind !== 'candle' || x.ago == null ? '' : x.ago === 0 ? ' today' : x.ago === 1 ? ' yesterday' : ` ${x.ago} days ago`);
+    let backing = null, against = null;
+    for (const x of pat.list) {
+      if (!x.dir) continue;
+      const label = `Chart: ${x.name}${when(x)}`;
+      if (x.dir === dir) { out.pros.push(label); out.adj += x.strength === 'confirmed' ? 6 : x.strength === 'structure' ? 3 : 4; if (!backing || x.strength === 'confirmed') backing = x; }
+      else { out.cons.push(label); out.adj -= x.strength === 'confirmed' ? 6 : 5; if (!against || x.strength === 'confirmed') against = x; }
+    }
+    out.adj = clamp(out.adj, -10, 10);
+    if (backing) out.line += ` The chart backs it: ${backing.name.toLowerCase()}${when(backing)}.`;
+    if (against) out.line += ` Watch out: ${against.name.toLowerCase()}${when(against)}.`;
+    return out;
   }
 
   /* ---------- Day trading ----------
@@ -675,7 +836,7 @@ const Engine = (() => {
     };
   }
 
-  function dayAssess(sym, dm, p) {
+  function dayAssess(sym, dm, p, pat = null) {
     const L = p.side === 'long', dir = L ? 1 : -1, up = L ? 'up' : 'down';
     const mv = Math.abs(dm.change);
     const checks = [
@@ -694,7 +855,9 @@ const Engine = (() => {
     if (stretch > 0.75) { pen += 10; cons.push(`Stretched ${stretch.toFixed(1)} day-ranges ${L ? 'above' : 'below'} VWAP: chase risk`); }
     if (p.wall) cons.push(`${p.wall.name} at $${$f(p.wall.v)} sits before the target, so it needs a breakout`);
     const agree = pros.length / checks.length;
-    const conf = Math.round(clamp(agree * 85 + clamp(mv / 6, 0, 1) * 15 - pen, 0, 100));
+    const pa = patternEffects(pat, dir);
+    pros.push(...pa.pros); cons.push(...pa.cons);
+    const conf = Math.round(clamp(agree * 85 + clamp(mv / 6, 0, 1) * 15 - pen + pa.adj, 0, 100));
     const level = conf >= 70 ? 'High' : conf >= 50 ? 'Medium' : 'Low';
     const gapTxt = Math.abs(dm.gap) >= 1 ? `, after gapping ${dm.gap > 0 ? 'up' : 'down'} ${Math.abs(dm.gap).toFixed(1)}% at the open` : '';
     const where = dm.posInDay >= 0.7 ? "near the day's high" : dm.posInDay <= 0.3 ? "near the day's low" : 'in the middle of its range';
@@ -734,7 +897,7 @@ const Engine = (() => {
     return rows;
   }
 
-  return { rsi, atr, metrics, momentum, turnaround, downtrend, short, rollover: short, LENSES, plan, assess, stopLevelFor, rsiSeries, dayMetrics, dayPlan, dayAssess, daysUntil, parseCSV, rangePos, clamp };
+  return { rsi, atr, metrics, momentum, turnaround, downtrend, short, rollover: short, LENSES, plan, assess, patternEffects, stopLevelFor, rsiSeries, patterns, chartData, dayMetrics, dayPlan, dayAssess, daysUntil, parseCSV, rangePos, clamp };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
 
@@ -902,7 +1065,7 @@ async function scan(force) {
     const today = localDay();
     const failedToday = s => C.errors[s] && C.errors[s].d === today;
     const pending = () => {
-      const t = targetList().filter(s => s !== 'SPY').filter(s => force || ((!C.data[s] || C.data[s].fetched !== today || !C.data[s].m.v) && !failedToday(s)));
+      const t = targetList().filter(s => s !== 'SPY').filter(s => force || ((!C.data[s] || C.data[s].fetched !== today || (C.data[s].m.v || 0) < 3) && !failedToday(s)));
       if (!C.bench || C.bench.fetched !== today || force) t.unshift('SPY');
       return t;
     };
@@ -1068,7 +1231,7 @@ function rowsForLens() {
     const d = C.data[sym];
     if (!d) continue;
     const m = d.m;
-    if (!m.v) continue; // scanned by an older version: needs a rescan for the new fields
+    if ((m.v || 0) < 3) continue; // scanned by an older version: needs a rescan for the new fields
     if (m.price < S.minPrice || m.dollarVol < S.minDolVolM * 1e6) continue;
     const earnDate = C.earn.map[sym];
     const earnDays = earnDate ? Engine.daysUntil(earnDate) : null;
@@ -1102,7 +1265,7 @@ function card(r) {
   const rs = m.mom3m - C.bench.mom3m;
   const rsiPos = Engine.clamp(m.rsi, 0, 100);
   const rangePct = Engine.rangePos(m) * 100;
-  const allTags = [...tags];
+  const allTags = [...tags, ...patTags(m, p.side)];
   if (r.earnSoon) allTags.unshift({ t: r.earnDays === 0 ? 'Earnings today' : `Earnings in ${r.earnDays} day${r.earnDays === 1 ? '' : 's'}`, k: 'risk' });
   const sideWord = p.side === 'long' ? 'Long' : 'Short';
   const wallLine = p.wall
@@ -1120,6 +1283,7 @@ function card(r) {
       <button class="star ${starred ? 'on' : ''}" data-star="${esc(sym)}" aria-label="${starred ? 'Remove from' : 'Add to'} watchlist">${starred ? '★' : '☆'}</button>
     </header>
     ${allTags.length ? `<div class="tags">${allTags.map(t => `<span class="tag ${t.k}">${esc(t.t)}</span>`).join('')}</div>` : ''}
+    ${miniChart(m, p)}
     <p class="thesis">${esc(r.a.thesis)}</p>
     <details class="why"><summary>For it (${r.a.pros.length}) · Against it (${r.a.cons.length})</summary>
       <ul class="pros">${r.a.pros.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
@@ -1161,6 +1325,68 @@ function card(r) {
   </article>`;
 }
 
+
+/* ---------- mini candlestick chart ---------- */
+function patTags(m, side) {
+  if (!m || !m.pat) return [];
+  const dir = side === 'long' ? 1 : -1, rank = { confirmed: 0, signal: 1, structure: 2, forming: 3 };
+  return m.pat.list.slice().sort((a, b) => rank[a.strength] - rank[b.strength]).slice(0, 3)
+    .map(x => ({ t: `${x.dir > 0 ? '▲ ' : x.dir < 0 ? '▼ ' : ''}${x.name}`, k: !x.dir ? 'watch' : x.dir === dir ? 'good' : 'risk' }));
+}
+
+function miniChart(m, p, today) {
+  const ch = m && m.chart;
+  if (!ch) return '';
+  const O = ch.o.slice(), Hh = ch.h.slice(), Ll = ch.l.slice(), Cc = ch.c.slice(), A20 = ch.ma20.slice(), A50 = ch.ma50.slice();
+  if (today) { O.push(today.o); Hh.push(today.h); Ll.push(today.l); Cc.push(today.c); A20.push(NaN); A50.push(NaN); }
+  const N = Cc.length, W = 400, H = 160, top = 10, bot = 10, right = 104;
+  const cLo = Math.min(...Ll), cHi = Math.max(...Hh), cR = cHi - cLo || cHi * 0.01;
+  const lines = [];
+  if (p) { lines.push({ v: p.target, c: 'var(--bull)', t: 'Target' }); lines.push({ v: p.stop, c: 'var(--bear)', t: 'Stop' }); }
+  const near = v => v >= cLo - 0.35 * cR && v <= cHi + 0.35 * cR;
+  const last = Cc[N - 1];   // with today's candle added, levels price already crossed are no longer live
+  if (m.pat && m.pat.res && near(m.pat.res.v) && m.pat.res.v > last * 1.002) lines.push({ v: m.pat.res.v, c: 'var(--muted)', t: 'Resist' });
+  if (m.pat && m.pat.sup && near(m.pat.sup.v) && m.pat.sup.v < last * 0.998) lines.push({ v: m.pat.sup.v, c: 'var(--muted)', t: 'Support' });
+  let lo = cLo, hi = cHi;
+  for (const x of lines) { lo = Math.min(lo, x.v); hi = Math.max(hi, x.v); }
+  const y = v => top + (hi - v) / (hi - lo || 1) * (H - top - bot);
+  const cw = (W - right) / N, bw = Math.max(1.5, cw * 0.62);
+  let svg = '';
+  // average lines
+  const poly = (arr, color, dash) => {
+    const pts = arr.map((v, j) => (isFinite(v) ? `${(j * cw + cw / 2).toFixed(1)},${y(v).toFixed(1)}` : null)).filter(Boolean).join(' ');
+    return pts ? `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.3" ${dash ? 'stroke-dasharray="3 3"' : ''} opacity=".9"/>` : '';
+  };
+  svg += poly(A50, 'var(--muted)', true) + poly(A20, 'var(--amber)', false);
+  // candles
+  for (let j = 0; j < N; j++) {
+    const up = Cc[j] >= O[j], col = up ? 'var(--bull)' : 'var(--bear)', x = j * cw + cw / 2;
+    const yt = y(Math.max(O[j], Cc[j])), yb = y(Math.min(O[j], Cc[j]));
+    svg += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${y(Hh[j]).toFixed(1)}" y2="${y(Ll[j]).toFixed(1)}" stroke="${col}" stroke-width="1"/>`;
+    svg += `<rect x="${(x - bw / 2).toFixed(1)}" y="${yt.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, yb - yt).toFixed(1)}" fill="${up ? col : col}" ${up && today && j === N - 1 ? 'fill-opacity=".55"' : ''}/>`;
+  }
+  // pattern markers on the bar where they happened
+  for (const x of (m.pat ? m.pat.list : [])) {
+    if (x.i == null || !x.dir) continue;
+    const j = x.i - ch.start;
+    if (j < 0 || j >= ch.c.length) continue;
+    const cx = j * cw + cw / 2;
+    svg += x.dir > 0
+      ? `<path d="M${cx.toFixed(1)} ${(y(Ll[j]) + 4).toFixed(1)} l-4 7 h8z" fill="var(--bull)"/>`
+      : `<path d="M${cx.toFixed(1)} ${(y(Hh[j]) - 4).toFixed(1)} l-4 -7 h8z" fill="var(--bear)"/>`;
+  }
+  // level lines with labels kept apart
+  const labs = lines.map(x => ({ ...x, ly: y(x.v) })).sort((a, b) => a.ly - b.ly);
+  for (let k = 1; k < labs.length; k++) if (labs[k].ly - labs[k - 1].ly < 12) labs[k].ly = labs[k - 1].ly + 12;
+  for (const x of labs) {
+    svg += `<line x1="0" x2="${W - right + 2}" y1="${y(x.v).toFixed(1)}" y2="${y(x.v).toFixed(1)}" stroke="${x.c}" stroke-width="1" stroke-dasharray="4 3" opacity=".85"/>`;
+    svg += `<text x="${W - right + 5}" y="${(x.ly + 3.5).toFixed(1)}" fill="${x.c}" font-size="10.5" font-family="IBM Plex Mono, monospace">${x.t} ${money(x.v)}</text>`;
+  }
+  const days = N - (today ? 1 : 0);
+  return `<figure class="mini"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Last ${days} trading days of prices with stop and target">${svg}</svg>
+    <figcaption><span><i class="k a20"></i>20-day</span><span><i class="k a50"></i>50-day</span><span>${days} days${today ? ' + today' : ''}</span></figcaption></figure>`;
+}
+
 /* ---------- notes ---------- */
 const notes = [];
 function note(text, kind = 'ok') { if (!notes.some(n => n.text === text)) notes.push({ text, kind }); renderNotes(); }
@@ -1192,7 +1418,7 @@ function render() {
   $('#uni-watch').checked = S.universe === 'watch';
   $('#uni-index-n').textContent = C.uni.list.length ? `${C.uni.list.length} stocks` : 'about 600 stocks';
   $('#uni-watch-n').textContent = `${S.watch.length} stock${S.watch.length === 1 ? '' : 's'}`;
-  const stale = list.filter(s => (!C.data[s] || C.data[s].fetched !== localDay() || !C.data[s].m.v) && !(C.errors[s] && C.errors[s].d === localDay())).length;
+  const stale = list.filter(s => (!C.data[s] || C.data[s].fetched !== localDay() || (C.data[s].m.v || 0) < 3) && !(C.errors[s] && C.errors[s].d === localDay())).length;
   $('#scan-eta').textContent = scanning ? '' :
     !list.length && S.universe === 'index' ? (haveAlpaca() ? 'About 600 stocks · about 1 min with Alpaca' : 'About 600 stocks · about 80 min on Twelve Data') :
     stale === 0 && list.length ? 'All up to date for today.' :
@@ -1247,7 +1473,8 @@ function render() {
 /* ---------- day movers render ---------- */
 function dayCard(sym, dm, news) {
   const p = Engine.dayPlan(dm, S.invest, S.dayGoalPct);
-  const a = Engine.dayAssess(sym, dm, p);
+  const ref = C.data[sym] && C.data[sym].m;
+  const a = Engine.dayAssess(sym, dm, p, ref && ref.pat);
   const meta = C.uni.meta[sym] || {};
   const starred = S.watch.includes(sym);
   const tags = [];
@@ -1256,6 +1483,7 @@ function dayCard(sym, dm, news) {
   if (dm.posInDay >= 0.85) tags.push({ t: "At the day's high", k: p.side === 'long' ? 'good' : 'risk' });
   if (dm.posInDay <= 0.15) tags.push({ t: "At the day's low", k: p.side === 'short' ? 'good' : 'risk' });
   if (dm.trend !== null && dm.trend === (p.side === 'long' ? 1 : -1)) tags.push({ t: 'With the daily trend', k: 'good' });
+  tags.push(...patTags(ref, p.side));
   const earn = C.earn.map[sym];
   if (earn && Engine.daysUntil(earn) >= 0 && Engine.daysUntil(earn) <= 1) tags.unshift({ t: Engine.daysUntil(earn) === 0 ? 'Earnings today' : 'Earnings tomorrow', k: 'risk' });
   const range = dm.hi - dm.lo;
@@ -1274,6 +1502,7 @@ function dayCard(sym, dm, news) {
       <button class="star ${starred ? 'on' : ''}" data-star="${esc(sym)}" aria-label="${starred ? 'Remove from' : 'Add to'} watchlist">${starred ? '★' : '☆'}</button>
     </header>
     ${tags.length ? `<div class="tags">${tags.map(t => `<span class="tag ${t.k}">${esc(t.t)}</span>`).join('')}</div>` : ''}
+    ${ref ? miniChart(ref, p, { o: dm.open, h: dm.hi, l: dm.lo, c: dm.last }) : ''}
     ${news && news.h ? `<p class="news">${esc(news.h)}<small>${esc(news.src)}${news.src && when ? ' · ' : ''}${esc(when)}</small></p>` : ''}
     <p class="thesis">${esc(a.thesis)}</p>
     <details class="why"><summary>For it (${a.pros.length}) · Against it (${a.cons.length})</summary>
@@ -1326,7 +1555,7 @@ function renderDay() {
   if (S.dayDir === 'down') rows = rows.filter(([, d]) => d.change < 0);
   const scored = rows.map(([sym, dm]) => {
     const html = dayCard(sym, dm, C.day.news[sym]);
-    const conf = Engine.dayAssess(sym, dm, Engine.dayPlan(dm, S.invest, S.dayGoalPct)).conf;
+    const conf = Engine.dayAssess(sym, dm, Engine.dayPlan(dm, S.invest, S.dayGoalPct), C.data[sym] && C.data[sym].m.pat).conf;
     return { sym, dm, html, conf };
   });
   scored.sort((a, b) => S.daySort === 'move' ? Math.abs(b.dm.change) - Math.abs(a.dm.change) : b.conf - a.conf || Math.abs(b.dm.change) - Math.abs(a.dm.change));
