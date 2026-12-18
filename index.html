@@ -776,7 +776,9 @@ const Engine = (() => {
     let pen = 0;
     if (opts.earnSoon) { pen += 20; cons.unshift(`Earnings ${opts.earnDays === 0 ? 'today' : `in ${opts.earnDays} day${opts.earnDays === 1 ? '' : 's'}`}: the report can gap the stock right past your stop`); }
     for (const t of scores[lensKey].tags) if (t.k === 'risk') { pen += 10; cons.push(t.t); }
-    if (p.wall && p.rrToWall < 1.5) { pen += 10; cons.push(`${p.wall.name} at $${$f(p.wall.v)} sits before the target, and price often stalls there`); }
+    // A level only costs points if it sits before your goal: that's where you plan to take profits
+    const blocksGoal = p.wall && dir * (p.wall.v - p.goalPrice) < 0;
+    if (blocksGoal) { pen += 10; cons.push(`${p.wall.name} at $${$f(p.wall.v)} sits before your ${p.goalPct}% goal ($${$f(p.goalPrice)}), and price often stalls there`); }
     const other = Object.entries(scores).filter(([k]) => LENSES[k].side !== side).sort((x, y) => y[1].score - x[1].score)[0];
     if (other && other[1].score >= score - 10) { pen += 10; cons.push(`Mixed signals: it also scores ${other[1].score} as a ${side === 'long' ? 'short' : 'long'} setup`); }
 
@@ -1302,8 +1304,11 @@ function card(r) {
   const allTags = [...tags, ...patTags(m, p.side)];
   if (r.earnSoon) allTags.unshift({ t: r.earnDays === 0 ? 'Earnings today' : `Earnings in ${r.earnDays} day${r.earnDays === 1 ? '' : 's'}`, k: 'risk' });
   const sideWord = p.side === 'long' ? 'Long' : 'Short';
-  const wallLine = p.wall
-    ? `<p class="wall">${esc(p.wall.name)} at $${money(p.wall.v)} sits before the target — only ${p.rrToWall.toFixed(1)}:1 to there.</p>` : '';
+  const wallBeyondGoal = p.wall && (p.side === 'long' ? p.wall.v >= p.goalPrice : p.wall.v <= p.goalPrice);
+  const wallLine = !p.wall ? ''
+    : wallBeyondGoal
+      ? `<p class="wall">Your ${p.goalPct}% goal ($${money(p.goalPrice)}) clears the ${esc(p.wall.name.toLowerCase())} at $${money(p.wall.v)}. If you hold for the full target, that's where it may stall.</p>`
+      : `<p class="wall">${esc(p.wall.name)} at $${money(p.wall.v)} sits before your ${p.goalPct}% goal, only ${p.rrToWall.toFixed(1)}:1 to there.</p>`;
   const earnLine = r.earnDate && !r.earnSoon ? `Next earnings ${esc(niceDate(r.earnDate))}` : '';
   return `
   <article class="card" data-sym="${esc(sym)}">
