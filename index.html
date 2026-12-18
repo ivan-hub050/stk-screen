@@ -101,6 +101,10 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
   .mk-sec.good b{color:var(--bull)}.mk-sec.risk b{color:var(--bear)}
   .mk-sec[aria-pressed=true]{border-color:var(--amber)}
   .mk-note{margin:6px 0 0;font-size:11.5px;color:var(--muted)}
+  .entry-st{margin:8px 0 0;padding:7px 10px;border-radius:8px;font-family:var(--disp);font-weight:600;font-size:13.5px}
+  .entry-st.at{background:color-mix(in srgb,var(--bull) 16%,transparent);color:var(--bull)}
+  .entry-st.wait{background:color-mix(in srgb,#e0a33a 16%,transparent);color:#e0a33a}
+  .entry-st.skip{background:color-mix(in srgb,var(--bear) 14%,transparent);color:var(--bear)}
   .live-dot{font-family:var(--disp);font-size:11.5px;font-weight:600;color:var(--bull);white-space:nowrap}
   .mk-day{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
   .mk-score{font-family:var(--mono);font-weight:500;margin-left:4px}
@@ -273,9 +277,9 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
         <button class="btn primary" id="movers-btn">Load today’s movers</button>
         <span id="movers-at" class="muted" style="font-size:12.5px"></span>
       </div>
-      <p>Top 50 S&amp;P 500 and Nasdaq-100 stocks by today’s move, ranked by how well they set up for a day trade. During market hours prices are live (IEX) and refresh every minute while you watch; volume and VWAP run 15 minutes behind. Confirm the quote in your broker before you enter.</p>
+      <p>Top 50 S&amp;P 500 and Nasdaq-100 stocks by today’s move, with an entry price for each: wait for the pullback instead of buying the spike. Names at their entry now come first. During market hours prices are live (IEX) and refresh every minute while you watch; volume and VWAP run 15 minutes behind. Confirm the quote in your broker before you enter.</p>
       <div class="seg" role="group" aria-label="Sort">
-        <button data-daysort="conf" aria-pressed="true">Best setups first</button>
+        <button data-daysort="conf" aria-pressed="true">Ready to enter first</button>
         <button data-daysort="move" aria-pressed="false">Biggest moves first</button>
       </div>
     </section>
@@ -394,7 +398,9 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
       <p>Entry is the last close. The stop sits 2 ATRs away, which gives the trade room for normal daily noise. The target is twice that distance, so 2:1 reward to risk. If the 50-day, 200-day or 52-week high/low sits between entry and target, the card names it, because price often stalls there.</p>
       <p>Shares = your amount per trade ÷ the entry price. The card shows the dollars you'd lose at the stop and make at your goal and at the target. "Usually moves" is the stock's daily range (ATR) scaled to your holding period, a rough guide to how far it typically travels. If that's at least your goal, the goal fits; within 70% of it, it's a stretch; below that, it's unlikely. Hitting the goal on single trades doesn't mean the whole account grows that fast: some trades hit the stop.
       <h3>Day movers</h3>
-      <p>The 50 biggest movers today, both directions, ranked by six checks: a move of 2%+; volume at 1.5x+ its normal pace for this time of day; holding near the day's high (long) or low (short); on the right side of VWAP, the average price paid today; not already past 1.5x its usual daily range; and moving with its daily trend (needs a swing scan). Points come off if it's stretched far from VWAP. The stop sits just past VWAP, 0.3–0.75 of a usual day's range away; the target is twice that. Every day trade closes by the bell. Day movers use their own goal (1% by default), separate from the swing goal.</p>
+      <p>The 50 biggest movers today, both directions, each with an entry price instead of "buy now". For a stock that's up, the entry is a pullback to the higher of VWAP (the average price paid today) and halfway back down today's range; for one that's down, a bounce to the lower of the two. Each card says <b>At entry</b> (the price is there now), <b>Wait for $X</b> (it's stretched, so set a limit and don't chase) or <b>Skip</b> (it lost VWAP, so the move broke; capped at Low confidence). Names at their entry come first, then the ones to wait on, best confidence first. Confidence uses six checks: a move of 2%+; volume at 1.5x+ its normal pace for this time of day; at its entry; on the right side of VWAP; not already past 1.5x its usual daily range; and moving with its daily trend (needs a swing scan). The stop sits 0.25 of a usual day's range past VWAP (0.3–0.75 from the entry); the target is twice that, both measured from the entry. Every day trade closes by the bell. Day movers use their own goal (1% by default), separate from the swing goal.</p>
+      <h3>Entries: don't chase</h3>
+      <p>Up and Down momentum setups don't buy the close. They set a limit at the 10-day average (no more than 1.5 ATRs away), good for 5 trading days, with the stop and target measured from that price. If it never pulls back, there's no trade. A stock already within 0.25 ATR of that level enters at the close. Turnaround and Rollover are already buying a dip or selling a bounce, so they enter at the close.</p>
       <h3>Backtest</h3>
       <p>The Backtest tab downloads 1 to 3 years of daily prices (plus 300 days of warmup) and replays the scanner every 5th trading day, using only the prices up to that day. Every stock is scored under every setup with that day's market and sector read, then the trade is played forward: entry at that day's close, and whichever comes first of your goal or the stop within your hold. A gap past either fills at the open; a day that touches both counts as the stop. You get results by confidence, by setup, by market trend, by year, and for each signal with and without it, including 6- and 12-month momentum, which aren't in the scores. Once you've run it, swing cards show how past setups like them did. The price history isn't saved, only the summary.</p>
       <p>These are mechanical starting points, not advice. They don't know about news, guidance, debt or sector moves. Check the chart and the business before you size a trade. Shorts can lose more than you put in.</p>
@@ -836,8 +842,18 @@ const Engine = (() => {
 
   /* ATR-based plan: stop 2 ATR away, target at 2x the risk (2:1).
      Flags the nearest level between entry and target that could cap the move. */
-  function plan(m, side, invest, goalPct = 5, holdDays = 10, stopLevel = null) {
-    const entry = m.price, a = m.atr, dir = side === 'long' ? 1 : -1;
+  /* Pullback entry for trend setups: instead of buying the close, a limit at the 10-day average
+     (no more than 1.5 ATRs away), good for PULL_DAYS sessions. Within 0.25 ATR of it counts as there now. */
+  const PULL_DAYS = 5;
+  function pullbackLevel(m, side) {
+    const dir = side === 'long' ? 1 : -1, a = m.atr;
+    const level = dir > 0 ? Math.max(m.ma10, m.price - 1.5 * a) : Math.min(m.ma10, m.price + 1.5 * a);
+    return dir * (m.price - level) > 0.25 * a ? level : null;
+  }
+  function plan(m, side, invest, goalPct = 5, holdDays = 10, stopLevel = null, opts = {}) {
+    const a = m.atr, dir = side === 'long' ? 1 : -1;
+    const limit = opts.pullback ? pullbackLevel(m, side) : null;
+    const entry = limit || m.price;
     // A given stop level is used when it sits 1-3 ATRs away; otherwise 2 ATRs
     const lvlDist = stopLevel ? dir * (entry - stopLevel) : 0;
     const stop = lvlDist >= a && lvlDist <= 3 * a ? stopLevel : entry - dir * 2 * a;
@@ -870,8 +886,13 @@ const Engine = (() => {
       rrToWall: wall ? Math.abs(wall.v - entry) / risk : null,
       shares,
       size: shares * entry,
+      status: limit ? 'wait' : 'at', limitDays: limit ? PULL_DAYS : 0, close: m.price,
+      extPct: limit ? (dir * (m.price - limit) / limit) * 100 : 0,
     };
   }
+  // The plan the app shows for a setup: trend setups wait for a pullback, reversals buy the close
+  const planFor = (key, m, invest, goalPct, holdDays) =>
+    plan(m, LENSES[key].side, invest, goalPct, holdDays, stopLevelFor(key, m), { pullback: !!CONTINUATION[key] });
 
   /* Confidence and thesis.
      Confidence = how strongly the price signals agree on this trade (0-100), minus known risks.
@@ -957,7 +978,10 @@ const Engine = (() => {
       rollover: `${sym} is rolling over: ${pf(m.mom3m)} over 3 months${!above50 ? ' and now below its 50-day' : ''}, but still ${fromLow.toFixed(0)}% above its 52-week low. The bet: it gives back more of its earlier gains.`,
     }[lensKey];
     const underLow = TURN && m.low10 && Math.abs(p.stop - (m.low10 - 0.25 * m.atr)) < 1e-9;
-    const wrong = `It's wrong if it closes ${L ? 'below' : 'above'} $${$f(p.stop)} (${pf(p.stopPct)}${underLow ? ', just under the recent low' : ''}). Target $${$f(p.target)} (${pf(p.targetPct)}); your ${p.goalPct}% goal is $${$f(p.goalPrice)}.`;
+    const entryTxt = p.status === 'wait'
+      ? ` Don't chase it at $${$f(p.close)}: set a ${L ? 'buy' : 'short'} limit at $${$f(p.entry)}, its 10-day average area, ${Math.abs(p.extPct).toFixed(1)}% ${L ? 'below' : 'above'}, good for ${p.limitDays} trading days. No fill, no trade.`
+      : '';
+    const wrong = `${entryTxt} It's wrong if it closes ${L ? 'below' : 'above'} $${$f(p.stop)} (${pf(p.stopPct)}${underLow ? ', just under the recent low' : ''}). Target $${$f(p.target)} (${pf(p.targetPct)}); your ${p.goalPct}% goal is $${$f(p.goalPrice)}.`.trim();
     return { conf, level, pros, cons, against: cx.against, thesis: `${lead}${pa.line}${cx.line} ${wrong}` };
   }
 
@@ -1164,17 +1188,30 @@ const Engine = (() => {
     };
   }
 
-  // Day plan: stop just past VWAP (0.3-0.75 of a day's range away), target 2x that, close by the bell
+  /* Day plan: don't buy the spike. A long waits for a pullback to the higher of VWAP and halfway back down
+     today's range (a short waits for a bounce up to the lower of the two). Status:
+       at   - price is at or just past the entry level now
+       wait - price is stretched past it: set a limit at the level
+       skip - price lost VWAP (by 0.1 of a day's range), so the side it was moving on gave up control
+     Stop sits 0.25 of a day's range past VWAP (0.3-0.75 from the entry); target is 2x that; close by the bell. */
   function dayPlan(dm, invest, goalPct = 1) {
-    const side = dm.change >= 0 ? 'long' : 'short', dir = side === 'long' ? 1 : -1;
-    const stopDist = clamp(dir * (dm.last - dm.vwap) + 0.1 * dm.atr, 0.3 * dm.atr, 0.75 * dm.atr);
-    const entry = dm.last, stop = entry - dir * stopDist, target = entry + dir * 2 * stopDist;
+    const side = dm.change >= 0 ? 'long' : 'short', dir = side === 'long' ? 1 : -1, L = dir > 0;
+    const mid = (dm.hi + dm.lo) / 2;
+    const level = L ? Math.max(dm.vwap, mid) : Math.min(dm.vwap, mid);
+    const levelName = level === dm.vwap ? 'VWAP' : 'halfway back';
+    const broken = dir * (dm.last - dm.vwap) < -0.1 * dm.atr;
+    const ext = dir * (dm.last - level);
+    const status = broken ? 'skip' : ext > 0.15 * dm.atr ? 'wait' : 'at';
+    const entry = status === 'wait' ? level : dm.last;
+    const stopDist = clamp(dir * (entry - dm.vwap) + 0.25 * dm.atr, 0.3 * dm.atr, 0.75 * dm.atr);
+    const stop = entry - dir * stopDist, target = entry + dir * 2 * stopDist;
     const shares = entry > 0 ? Math.floor(invest / entry) : 0;
     const goalPrice = entry * (1 + dir * goalPct / 100);
-    const edge = side === 'long' ? dm.hi : dm.lo;
-    const wall = dir * (edge - entry) > entry * 0.002 && dir * (target - edge) > 0 ? { name: side === 'long' ? "Day's high" : "Day's low", v: edge } : null;
+    const edge = L ? dm.hi : dm.lo;
+    const wall = dir * (edge - entry) > entry * 0.002 && dir * (target - edge) > 0 ? { name: L ? "Day's high" : "Day's low", v: edge } : null;
     return {
       side, entry, stop, target, risk: stopDist,
+      status, level, levelName, extPct: (dir * (dm.last - level) / level) * 100,
       stopPct: (stop / entry - 1) * 100, targetPct: (target / entry - 1) * 100,
       shares, size: shares * entry,
       lossAtStop: shares * stopDist, gainAtTarget: shares * 2 * stopDist,
@@ -1190,8 +1227,9 @@ const Engine = (() => {
     const checks = [
       [mv >= 2, `${up} ${mv.toFixed(1)}% today, a real move`, `only ${up} ${mv.toFixed(1)}% today, a small move`],
       [dm.rvol >= 1.5, `${dm.rvol.toFixed(1)}x normal volume: big players are active`, `${dm.rvol.toFixed(1)}x normal volume: the move may lack fuel`],
-      [L ? dm.posInDay >= 0.7 : dm.posInDay <= 0.3, L ? "Holding near the day's high" : "Holding near the day's low",
-        `${L ? 'Faded from the high' : 'Bounced off the low'}: now ${Math.round(dm.posInDay * 100)}% of the way up the day's range`],
+      [p.status === 'at', `At its entry now: ${p.levelName === 'VWAP' ? 'VWAP' : "halfway back on the day"} ($${$f(p.level)})`,
+        p.status === 'wait' ? `Stretched ${Math.abs(p.extPct).toFixed(1)}% past its entry at $${$f(p.level)} (${p.levelName}): wait for the ${L ? 'pullback' : 'bounce'}, don't chase`
+          : `Lost VWAP ($${$f(dm.vwap)}): ${L ? 'buyers' : 'sellers'} gave up control`],
       [dir * (dm.last - dm.vwap) > 0, `${L ? 'Above' : 'Below'} VWAP ($${$f(dm.vwap)}): ${L ? 'buyers' : 'sellers'} in control`, `${L ? 'Below' : 'Above'} VWAP ($${$f(dm.vwap)}): ${L ? 'buyers' : 'sellers'} not in control`],
       [dm.rangeUsed <= 1.5, `Used ${dm.rangeUsed.toFixed(1)}x its usual daily range: room left`, `Already moved ${dm.rangeUsed.toFixed(1)}x its usual daily range: much of the move may be done`],
     ];
@@ -1199,20 +1237,24 @@ const Engine = (() => {
     const pros = checks.filter(c => c[0]).map(c => c[1][0].toUpperCase() + c[1].slice(1));
     const cons = checks.filter(c => !c[0]).map(c => c[2][0].toUpperCase() + c[2].slice(1));
     let pen = 0;
-    const stretch = dir * (dm.last - dm.vwap) / dm.atr;
-    if (stretch > 0.75) { pen += 10; cons.push(`Stretched ${stretch.toFixed(1)} day-ranges ${L ? 'above' : 'below'} VWAP: chase risk`); }
     if (p.wall) cons.push(`${p.wall.name} at $${$f(p.wall.v)} sits before the target, so it needs a breakout`);
     const agree = pros.length / checks.length;
     const pa = patternEffects(pat, dir);
     pros.push(...pa.pros); cons.push(...pa.cons);
     const cx = dayContextEffects(p.side, ctx);
     pros.push(...cx.pros); cons.push(...cx.cons);
-    const conf = Math.min(cx.cap, Math.round(clamp(agree * 85 + clamp(mv / 6, 0, 1) * 15 - pen + pa.adj + cx.adj, 0, 100)));
+    // A broken setup can't rate above Low
+    const conf = Math.min(cx.cap, p.status === 'skip' ? 40 : 100, Math.round(clamp(agree * 85 + clamp(mv / 6, 0, 1) * 15 - pen + pa.adj + cx.adj, 0, 100)));
     const level = conf >= 70 ? 'High' : conf >= 50 ? 'Medium' : 'Low';
     const gapTxt = Math.abs(dm.gap) >= 1 ? `, after gapping ${dm.gap > 0 ? 'up' : 'down'} ${Math.abs(dm.gap).toFixed(1)}% at the open` : '';
     const where = dm.posInDay >= 0.7 ? "near the day's high" : dm.posInDay <= 0.3 ? "near the day's low" : 'in the middle of its range';
-    const thesis = `${sym} is ${up} ${mv.toFixed(1)}% on ${dm.rvol.toFixed(1)}x normal volume${gapTxt}, trading ${dm.last > dm.vwap ? 'above' : 'below'} VWAP and ${where}. ` +
-      `The bet: ${L ? 'buyers' : 'sellers'} stay in control into the close. Wrong ${L ? 'below' : 'above'} $${$f(p.stop)}; target $${$f(p.target)}; your ${p.goalPct}% goal is $${$f(p.goalPrice)}. Close it by the bell either way.`;
+    const act = L ? 'Buy' : 'Short';
+    const plan = p.status === 'skip'
+      ? `Skip it for now: it slipped ${L ? 'below' : 'above'} VWAP ($${$f(dm.vwap)}), so ${L ? 'buyers' : 'sellers'} lost control. It only comes back into play if it reclaims VWAP.`
+      : p.status === 'wait'
+        ? `Don't chase it here. ${act} a ${L ? 'pullback' : 'bounce'} to $${$f(p.entry)} (${p.levelName}), ${Math.abs(p.extPct).toFixed(1)}% ${L ? 'below' : 'above'} the price now. Wrong ${L ? 'below' : 'above'} $${$f(p.stop)}; target $${$f(p.target)}; your ${p.goalPct}% goal is $${$f(p.goalPrice)}. If it never comes back, there's no trade.`
+        : `It's at its entry: ${act.toLowerCase()} near $${$f(p.entry)} while it holds ${p.levelName === 'VWAP' ? 'VWAP' : 'the middle of the day'}. Wrong ${L ? 'below' : 'above'} $${$f(p.stop)}; target $${$f(p.target)}; your ${p.goalPct}% goal is $${$f(p.goalPrice)}.`;
+    const thesis = `${sym} is ${up} ${mv.toFixed(1)}% on ${dm.rvol.toFixed(1)}x normal volume${gapTxt}, trading ${dm.last > dm.vwap ? 'above' : 'below'} VWAP and ${where}. ${plan} Close it by the bell either way.`;
     return { conf, level, pros, cons, thesis, against: cx.against };
   }
 
@@ -1247,7 +1289,7 @@ const Engine = (() => {
     return rows;
   }
 
-  return { rsi, atr, metrics, momentum, turnaround, downtrend, short, rollover: short, LENSES, plan, assess, trendQuality, upDownVol, smoothScore, isSmooth, isChoppy, accumEffects, parseTs, nyDate, pickLive, applyLive, patternEffects, oneDayEvent, SECTOR_ETF, SECTOR_SHORT, marketRegime, sectorState, contextEffects, dayContextEffects, daySentiment, stopLevelFor, rsiSeries, patterns, chartData, dayMetrics, dayPlan, dayAssess, daysUntil, parseCSV, rangePos, clamp };
+  return { rsi, atr, metrics, momentum, turnaround, downtrend, short, rollover: short, LENSES, plan, planFor, pullbackLevel, PULL_DAYS, assess, trendQuality, upDownVol, smoothScore, isSmooth, isChoppy, accumEffects, parseTs, nyDate, pickLive, applyLive, patternEffects, oneDayEvent, SECTOR_ETF, SECTOR_SHORT, marketRegime, sectorState, contextEffects, dayContextEffects, daySentiment, stopLevelFor, rsiSeries, patterns, chartData, dayMetrics, dayPlan, dayAssess, daysUntil, parseCSV, rangePos, clamp };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
 
@@ -1281,14 +1323,39 @@ const Backtest = (() => {
     return { out: 'time', ret: dir * (bars[j].c / entry - 1) * 100, days: j - i };
   }
 
-  const acc = () => ({ n: 0, goal: 0, stop: 0, time: 0, pos: 0, sum: 0, sq: 0 });
-  function add(a, r) { a.n++; a[r.out]++; if (r.ret > 0) a.pos++; a.sum += r.ret; a.sq += r.ret * r.ret; }
+  /* A limit order at entry, good for fillDays sessions after the scan day. Opening through the limit fills at the open.
+     On the fill day the stop can still be hit (we can't see whether the goal came first, so it isn't counted).
+     After that, the same rules as simulate from the fill day. No fill: no trade. */
+  function fillThenRun(bars, i, side, entry, stop, goalPrice, holdDays, fillDays) {
+    const dir = side === 'long' ? 1 : -1;
+    for (let k = 1; k <= fillDays; k++) {
+      const b = bars[i + k];
+      if (!b) break;
+      const px = dir * (b.o - entry) <= 0 ? b.o : (dir > 0 ? b.l <= entry : b.h >= entry) ? entry : null;
+      if (px === null) continue;
+      if (dir > 0 ? b.l <= stop : b.h >= stop) {
+        const exit = dir * (px - stop) > 0 ? stop : px;
+        return { out: 'stop', ret: dir * (exit / px - 1) * 100, days: 0, fillDay: k };
+      }
+      return { ...simulate(bars, i + k, side, px, stop, goalPrice, holdDays), fillDay: k };
+    }
+    return { out: 'nofill', ret: 0, days: 0 };
+  }
+
+  // n counts filled trades; nofill counts limit orders that never filled
+  const acc = () => ({ n: 0, goal: 0, stop: 0, time: 0, pos: 0, sum: 0, sq: 0, nofill: 0 });
+  function add(a, r) {
+    if (r.out === 'nofill') { a.nofill++; return; }
+    a.n++; a[r.out]++; if (r.ret > 0) a.pos++; a.sum += r.ret; a.sq += r.ret * r.ret;
+  }
   function merge(list) { const t = acc(); for (const a of list) for (const k in t) t[k] += a[k] || 0; return t; }
-  // Display numbers: hit = % that reached the goal first, win = % that made money, avg = average % per trade
+  /* Display numbers: hit = % that reached the goal first, win = % that made money, avg = average % per filled trade,
+     fill = % of signals that filled, perSignal = average counting unfilled orders as 0 (the cash sat out) */
   function stats(a) {
     if (!a || !a.n) return null;
-    const avg = a.sum / a.n, v = Math.max(a.sq / a.n - avg * avg, 0) * a.n / Math.max(a.n - 1, 1);
-    return { n: a.n, hit: a.goal / a.n * 100, stopRate: a.stop / a.n * 100, win: a.pos / a.n * 100, avg, se: Math.sqrt(v / a.n) };
+    const avg = a.sum / a.n, v = Math.max(a.sq / a.n - avg * avg, 0) * a.n / Math.max(a.n - 1, 1), sig = a.n + (a.nofill || 0);
+    return { n: a.n, hit: a.goal / a.n * 100, stopRate: a.stop / a.n * 100, win: a.pos / a.n * 100, avg, se: Math.sqrt(v / a.n),
+      signals: sig, fill: a.n / sig * 100, perSignal: a.sum / sig };
   }
 
   // For each master date, the index of the same date in bars (or -1). Both sorted ascending.
@@ -1352,7 +1419,8 @@ const Backtest = (() => {
     const pos = {};
     for (const s of Object.keys(series)) pos[s] = align(master, series[s]);
     const syms = Object.keys(series).filter(s => s !== 'SPY' && !ETF_SET.has(s));
-    const kEnd = master.length - 1 - hold;
+    const fillDays = E.PULL_DAYS;
+    const kEnd = master.length - 1 - hold - fillDays;
     const kStart = Math.max(WINDOW - 1, o.spanDays ? kEnd - o.spanDays : 0);
     const dates = [];
     for (let k = kEnd; k >= kStart; k -= step) dates.push(k);   // anchored on the latest testable date
@@ -1364,6 +1432,8 @@ const Backtest = (() => {
       best: Object.fromEntries(BUCKETS.map(x => [String(x), acc()])),
       bestSide: { long: Object.fromEntries(BUCKETS.map(x => [String(x), acc()])), short: Object.fromEntries(BUCKETS.map(x => [String(x), acc()])) },
       regime: { long: {}, short: {} }, regimeAll: { long: {}, short: {} },
+      // trend setups: buying the close vs waiting for the pullback limit
+      entryCmp: Object.fromEntries(['momentum', 'downtrend'].map(k => [k, Object.fromEntries(BUCKETS.map(x => [String(x), { close: acc(), pull: acc() }]))])),
       factors: { long: {}, short: {} },
       year: {},
     };
@@ -1385,7 +1455,7 @@ const Backtest = (() => {
       let n = 0, a50 = 0, a200 = 0;
       for (const s of syms) {
         const i = pos[s][k], bars = series[s];
-        if (i < 209 || i + hold >= bars.length) continue;
+        if (i < 209 || i + hold + fillDays >= bars.length) continue;
         let m;
         try { m = E.metrics(win(bars, i)); } catch { continue; }
         if (++work % 150 === 0) await onProgress(di + 0.5, dates.length, master[k]);
@@ -1403,20 +1473,28 @@ const Backtest = (() => {
         const byLens = {};
         for (const key of LENS_KEYS) {
           const L = E.LENSES[key];
-          const p = E.plan(m, L.side, o.invest, o.goalPct, hold, E.stopLevelFor(key, m));
+          const p = E.planFor(key, m, o.invest, o.goalPct, hold);   // the plan the app shows
           const a = E.assess(s, m, b, key, p, { ctx });
           const sc = L.score(m, b).score;
-          const r = simulate(series[s], i, L.side, p.entry, p.stop, p.goalPrice, hold);
-          byLens[key] = r;
+          const r = p.status === 'wait'
+            ? fillThenRun(series[s], i, L.side, p.entry, p.stop, p.goalPrice, hold, fillDays)
+            : simulate(series[s], i, L.side, p.entry, p.stop, p.goalPrice, hold);
+          if (out.entryCmp[key]) {
+            const pc = E.plan(m, L.side, o.invest, o.goalPct, hold, E.stopLevelFor(key, m));
+            const rc = p.status === 'wait' ? simulate(series[s], i, L.side, pc.entry, pc.stop, pc.goalPrice, hold) : r;
+            const cell = out.entryCmp[key][bucketOf(a.conf)];
+            add(cell.close, rc); add(cell.pull, r);
+            byLens[key] = rc;
+          }
           add(out.lens[key][bucketOf(a.conf)], r);
           if (!best || a.conf > best.conf || (a.conf === best.conf && sc > best.score)) best = { key, side: L.side, conf: a.conf, score: sc, r };
-          if (o.trace) o.trace({ sym: s, date: master[k], lens: key, conf: a.conf, score: sc, out: r.out, ret: r.ret });
+          if (o.trace) o.trace({ sym: s, date: master[k], lens: key, conf: a.conf, score: sc, status: p.status, out: r.out, ret: r.ret });
         }
         stocksSeen.add(s); evals++;
         const bk = bucketOf(best.conf);
         add(out.best[bk], best.r); add(out.bestSide[best.side][bk], best.r);
         for (const [side, key] of [['long', 'momentum'], ['short', 'downtrend']]) add(out.regimeAll[side][rKey] = out.regimeAll[side][rKey] || acc(), byLens[key]);
-        if (best.conf >= 50) {
+        if (best.conf >= 50 && best.r.out !== 'nofill') {
           add(out.regime[best.side][rKey] = out.regime[best.side][rKey] || acc(), best.r);
           const y = out.year[year] = out.year[year] || { long: acc(), short: acc() };
           add(y[best.side], best.r);
@@ -1427,9 +1505,9 @@ const Backtest = (() => {
       await onProgress(di + 1, dates.length, master[k]);
     }
     return {
-      v: 1, at: Date.now(), goalPct: o.goalPct, holdDays: hold, step, from: master[dates[0]], to: master[dates[dates.length - 1]],
+      v: 2, fillDays, at: Date.now(), goalPct: o.goalPct, holdDays: hold, step, from: master[dates[0]], to: master[dates[dates.length - 1]],
       dates: dates.length, stocks: stocksSeen.size, evals,
-      base: { long: merge(Object.values(out.lens.momentum)), short: merge(Object.values(out.lens.downtrend)) },
+      base: { long: merge(Object.values(out.entryCmp.momentum).map(c => c.close)), short: merge(Object.values(out.entryCmp.downtrend).map(c => c.close)) },
       ...out,
     };
   }
@@ -1441,7 +1519,7 @@ const Backtest = (() => {
     return s && s.n >= 30 ? s : null;
   }
 
-  return { simulate, align, run, stats, merge, bucketOf, oddsFor, factorFlags, FACTORS, BUCKETS, acc, add };
+  return { simulate, fillThenRun, align, run, stats, merge, bucketOf, oddsFor, factorFlags, FACTORS, BUCKETS, acc, add };
 })();
 if (typeof module !== 'undefined') module.exports = Backtest;
 
@@ -1893,7 +1971,7 @@ function rowsForLens() {
     let best = null;
     for (const k of keys) {
       const r = Engine.LENSES[k].score(m, C.bench);
-      const plan = Engine.plan(m, Engine.LENSES[k].side, S.invest, S.goalPct, S.holdDays, Engine.stopLevelFor(k, m));
+      const plan = Engine.planFor(k, m, S.invest, S.goalPct, S.holdDays);
       const a = Engine.assess(sym, m, C.bench, k, plan, { earnSoon, earnDays, ctx: { market: mk, sector: sec } });
       if (!best || a.conf > best.a.conf || (a.conf === best.a.conf && r.score > best.score)) best = { ...r, lens: k, plan, a };
     }
@@ -1947,7 +2025,7 @@ function card(r) {
       <button class="star ${starred ? 'on' : ''}" data-star="${esc(sym)}" aria-label="${starred ? 'Remove from' : 'Add to'} watchlist">${starred ? '★' : '☆'}</button>
     </header>
     ${allTags.length ? `<div class="tags">${allTags.map(t => `<span class="tag ${t.k}">${esc(t.t)}</span>`).join('')}</div>` : ''}
-    ${miniChart(m, p)}
+    ${miniChart(m, { ...p, limit: p.status === 'wait' })}
     <p class="thesis">${esc(r.a.thesis)}</p>
     ${oddsLine(r.lens, r.a.conf)}
     <details class="why"><summary>For it (${r.a.pros.length}) · Against it (${r.a.cons.length})</summary>
@@ -1973,8 +2051,11 @@ function card(r) {
     <div class="plan ${p.side}">
       <div class="pt"><span>${sideWord} plan · ${esc(LENS_INFO[r.lens].label)}</span><span class="fit ${p.goalFit}">${p.goalFit === 'fits' ? `${p.goalPct}% goal fits` : p.goalFit === 'stretch' ? `${p.goalPct}% goal is a stretch` : `${p.goalPct}% goal unlikely`}</span></div>
       ${earnLine ? `<p class="sz">${earnLine}</p>` : ''}
+      <p class="entry-st ${p.status}">${p.status === 'wait'
+        ? `◷ ${p.side === 'long' ? 'Buy' : 'Short'} limit $${money(p.entry)} · ${Math.abs(p.extPct).toFixed(1)}% from $${money(p.close)} · good ${p.limitDays} days`
+        : `● Entry at the close, $${money(p.entry)}`}</p>
       <div class="lv">
-        <div><small>Entry</small><b>$${money(p.entry)}</b></div>
+        <div><small>${p.status === 'wait' ? 'Limit entry' : 'Entry'}</small><b>$${money(p.entry)}</b></div>
         <div><small>Stop</small><b class="dn">$${money(p.stop)}</b><em>${pct(p.stopPct)}</em></div>
         <div><small>Target</small><b class="up">$${money(p.target)}</b><em>${pct(p.targetPct)}</em></div>
       </div>
@@ -2008,6 +2089,7 @@ function miniChart(m, p, today) {
   const cLo = Math.min(...Ll), cHi = Math.max(...Hh), cR = cHi - cLo || cHi * 0.01;
   const lines = [];
   if (p) { lines.push({ v: p.target, c: 'var(--bull)', t: 'Target' }); lines.push({ v: p.stop, c: 'var(--bear)', t: 'Stop' }); }
+  if (p && p.limit) lines.push({ v: p.entry, c: '#e0a33a', t: p.side === 'long' ? 'Buy at' : 'Short at' });
   const near = v => v >= cLo - 0.35 * cR && v <= cHi + 0.35 * cR;
   const last = Cc[N - 1];   // with today's candle added, levels price already crossed are no longer live
   if (m.pat && m.pat.res && near(m.pat.res.v) && m.pat.res.v > last * 1.002) lines.push({ v: m.pat.res.v, c: 'var(--muted)', t: 'Resist' });
@@ -2043,6 +2125,11 @@ function miniChart(m, p, today) {
   // level lines with labels kept apart
   const labs = lines.map(x => ({ ...x, ly: y(x.v) })).sort((a, b) => a.ly - b.ly);
   for (let k = 1; k < labs.length; k++) if (labs[k].ly - labs[k - 1].ly < 12) labs[k].ly = labs[k - 1].ly + 12;
+  // if the stack runs off the bottom, slide it back up (and keep it below the top edge)
+  const over = labs.length ? labs[labs.length - 1].ly - (H - 6) : 0;
+  if (over > 0) for (const x of labs) x.ly -= over;
+  for (let k = labs.length - 2; k >= 0; k--) if (labs[k + 1].ly - labs[k].ly < 12) labs[k].ly = labs[k + 1].ly - 12;
+  for (let k = 0; k < labs.length; k++) labs[k].ly = Math.max(labs[k].ly, 8 + k * 12);
   for (const x of labs) {
     svg += `<line x1="0" x2="${W - right + 2}" y1="${y(x.v).toFixed(1)}" y2="${y(x.v).toFixed(1)}" stroke="${x.c}" stroke-width="1" stroke-dasharray="4 3" opacity=".85"/>`;
     svg += `<text x="${W - right + 5}" y="${(x.ly + 3.5).toFixed(1)}" fill="${x.c}" font-size="10.5" font-family="IBM Plex Mono, monospace">${x.t} ${money(x.v)}</text>`;
@@ -2253,8 +2340,8 @@ function dayCard(sym, dm, news) {
   const tags = [];
   if (dm.rvol >= 1.5) tags.push({ t: `${dm.rvol.toFixed(1)}x volume`, k: 'good' });
   if (Math.abs(dm.gap) >= 2) tags.push({ t: `Gap ${dm.gap > 0 ? 'up' : 'down'} ${Math.abs(dm.gap).toFixed(1)}%`, k: 'watch' });
-  if (dm.posInDay >= 0.85) tags.push({ t: "At the day's high", k: p.side === 'long' ? 'good' : 'risk' });
-  if (dm.posInDay <= 0.15) tags.push({ t: "At the day's low", k: p.side === 'short' ? 'good' : 'risk' });
+  if (dm.posInDay >= 0.85) tags.push({ t: "At the day's high", k: p.side === 'long' ? 'watch' : 'risk' });
+  if (dm.posInDay <= 0.15) tags.push({ t: "At the day's low", k: p.side === 'short' ? 'watch' : 'risk' });
   if (dm.trend !== null && dm.trend === (p.side === 'long' ? 1 : -1)) tags.push({ t: 'With the daily trend', k: 'good' });
   tags.push(...patTags(ref, p.side));
   if (a.against) tags.unshift({ t: 'Fights the market today', k: 'risk' });
@@ -2276,7 +2363,7 @@ function dayCard(sym, dm, news) {
       <button class="star ${starred ? 'on' : ''}" data-star="${esc(sym)}" aria-label="${starred ? 'Remove from' : 'Add to'} watchlist">${starred ? '★' : '☆'}</button>
     </header>
     ${tags.length ? `<div class="tags">${tags.map(t => `<span class="tag ${t.k}">${esc(t.t)}</span>`).join('')}</div>` : ''}
-    ${ref ? miniChart(ref, p, { o: dm.open, h: dm.hi, l: dm.lo, c: dm.last }) : ''}
+    ${ref ? miniChart(ref, { ...p, limit: p.status === 'wait' }, { o: dm.open, h: dm.hi, l: dm.lo, c: dm.last }) : ''}
     ${news && news.h ? `<p class="news">${esc(news.h)}<small>${esc(news.src)}${news.src && when ? ' · ' : ''}${esc(when)}</small></p>` : ''}
     <p class="thesis">${esc(a.thesis)}</p>
     <details class="why"><summary>For it (${a.pros.length}) · Against it (${a.cons.length})</summary>
@@ -2296,8 +2383,11 @@ function dayCard(sym, dm, news) {
     </div>
     <div class="plan ${p.side}">
       <div class="pt"><span>Day trade · ${p.side === 'long' ? 'Long' : 'Short'}</span><span class="fit ${p.goalFit}">${p.goalFit === 'fits' ? `${p.goalPct}% goal inside target` : `${p.goalPct}% goal past target`}</span></div>
+      <p class="entry-st ${p.status}">${p.status === 'at' ? `● At entry now · ${esc(p.levelName)} $${money(p.level)}`
+        : p.status === 'wait' ? `◷ Wait for $${money(p.entry)} · ${esc(p.levelName)} · ${Math.abs(p.extPct).toFixed(1)}% away`
+        : `✕ Skip · lost VWAP $${money(dm.vwap)}`}</p>
       <div class="lv">
-        <div><small>Entry</small><b>$${money(p.entry)}</b></div>
+        <div><small>${p.status === 'wait' ? 'Limit entry' : 'Entry'}</small><b>$${money(p.entry)}</b></div>
         <div><small>Stop</small><b class="dn">$${money(p.stop)}</b><em>${pct(p.stopPct, 2)}</em></div>
         <div><small>Target</small><b class="up">$${money(p.target)}</b><em>${pct(p.targetPct, 2)}</em></div>
       </div>
@@ -2335,16 +2425,17 @@ function renderDay() {
   const scored = rows.map(([sym, dm]) => {
     const html = dayCard(sym, dm, C.day.news[sym]);
     const da = Engine.dayAssess(sym, dm, Engine.dayPlan(dm, S.invest, S.dayGoalPct), C.data[sym] && C.data[sym].m.pat, dayCtx(sym));
-    return { sym, dm, html, conf: da.conf, against: da.against };
+    return { sym, dm, html, conf: da.conf, against: da.against, st: { at: 0, wait: 1, skip: 2 }[Engine.dayPlan(dm, S.invest, S.dayGoalPct).status] };
   }).filter(r => passes(r.sym, r.dm.change >= 0 ? 'long' : 'short', r.conf, C.data[r.sym] && C.data[r.sym].m.pat, r.dm.last) && !(S.f.withMkt && r.against));
   if (keepOrder && dayOrder) {   // a live-price tick keeps cards where you were reading them
     const pos = new Map(dayOrder.map((s, i) => [s, i])), at = s => (pos.has(s) ? pos.get(s) : 1e9);
     scored.sort((a, b) => at(a.sym) - at(b.sym));
-  } else scored.sort((a, b) => S.daySort === 'move' ? Math.abs(b.dm.change) - Math.abs(a.dm.change) : b.conf - a.conf || Math.abs(b.dm.change) - Math.abs(a.dm.change));
+  } else scored.sort((a, b) => S.daySort === 'move' ? Math.abs(b.dm.change) - Math.abs(a.dm.change)
+    : a.st - b.st || b.conf - a.conf || Math.abs(b.dm.change) - Math.abs(a.dm.change));   // ready-to-enter names first
   dayOrder = scored.map(r => r.sym);
   const openWhy = new Set([...document.querySelectorAll('#day-results .card details.why[open]')].map(d => d.closest('.card').dataset.sym));
-  const hi = scored.filter(r => r.conf >= 70).length;
-  $('#day-count').textContent = C.day.at ? `${scored.length} shown · ${hi} high confidence${Object.keys(C.data).length ? '' : ' · run a swing scan once to add trend and normal volume'}` : '';
+  const hi = scored.filter(r => r.conf >= 70).length, ready = scored.filter(r => r.st === 0).length;
+  $('#day-count').textContent = C.day.at ? `${scored.length} shown · ${ready} at entry now · ${hi} high confidence${Object.keys(C.data).length ? '' : ' · run a swing scan once to add trend and normal volume'}` : '';
   $('#day-results').innerHTML = !haveAlpaca()
     ? `<div class="empty"><p>Day movers need a free Alpaca account. Add your Key ID and Secret in Setup below.</p></div>`
     : !C.day.at ? `<div class="empty"><p>Tap “Load today’s movers” to pull the 50 biggest S&amp;P 500 and Nasdaq-100 moves.</p></div>`
@@ -2462,8 +2553,22 @@ function edgeOf(yes, no) {
   return { d, real: Math.abs(d) > 2 * se, a, b };
 }
 
+function pullTakeaway(sum) {
+  if (!sum.entryCmp) return null;
+  const st = Backtest.stats, parts = [];
+  for (const [k, word] of [['momentum', 'Up momentum'], ['downtrend', 'Down momentum']]) {
+    const c = sum.entryCmp[k], keys = ['50', '60', '70', '80', '90'];
+    const cl = st(merged(Object.fromEntries(keys.map(x => [x, c[x] && c[x].close])), keys)), pu = st(merged(Object.fromEntries(keys.map(x => [x, c[x] && c[x].pull])), keys));
+    if (!cl || !pu || pu.n < 50) continue;
+    parts.push(`${word} (confidence 50+): ${pu.fill.toFixed(0)}% of the pullback limits filled. Filled trades averaged <b class="${tone(pu.avg)}">${pct(pu.avg, 2)}</b> vs ${pct(cl.avg, 2)} buying the close. Counting the misses as cash, ${pct(pu.perSignal, 2)} vs ${pct(cl.avg, 2)}: ${pu.perSignal > cl.avg + 0.1 ? 'waiting pays.' : pu.perSignal < cl.avg - 0.1 ? 'waiting costs you here.' : 'about a wash.'}`);
+  }
+  return parts.length ? parts.join(' ') : null;
+}
+
 function btTakeaways(sum) {
   const out = [], st = Backtest.stats;
+  const pt = pullTakeaway(sum);
+  if (pt) out.push(pt);
   const hi = st(merged(sum.best, ['70', '80', '90'])), med = st(merged(sum.best, ['50', '60'])), lo = st(merged(sum.best, ['0', '30']));
   const bl = st(sum.base.long), bs = st(sum.base.short);
   if (hi && bl) {
@@ -2542,9 +2647,21 @@ function renderBacktest() {
     </section>
     <section class="bt-sec">
       <h3>By setup</h3>
-      <p>Every stock-day scored under each setup, whether or not it was the best one.</p>
+      <p>Every stock-day scored under each setup, whether or not it was the best one, using the plan the app shows. For trend setups that's the pullback limit, so trades count only when it filled.</p>
       ${lensTables}
     </section>
+    ${sum.entryCmp ? `<section class="bt-sec">
+      <h3>Wait for the pullback, or buy the close?</h3>
+      <p>Trend setups now wait with a limit at the 10-day average (up to 1.5 ATRs away), good for ${sum.fillDays} days. Same stock-days both ways. “Per signal” counts orders that never filled as $0, since the cash sat out.</p>
+      ${[['momentum', 'Up momentum'], ['downtrend', 'Down momentum']].map(([k, label]) => {
+        const c = sum.entryCmp[k], lv = [['High (70+)', ['70', '80', '90']], ['Medium (50–69)', ['50', '60']], ['Low (under 50)', ['0', '30']]];
+        return `<h3 style="margin-top:14px;font-size:14px">${label}</h3><table class="bt-tbl"><tr><th></th><th>Buy close</th><th>Pullback</th><th>Filled</th><th>Per signal</th></tr>${lv.map(([t, keys]) => {
+          const cl = st(Backtest.merge(keys.map(x => c[x].close))), pu = st(Backtest.merge(keys.map(x => c[x].pull)));
+          if (!cl) return '';
+          return `<tr${!pu || pu.n < 30 ? ' class="thin"' : ''}><td>${t}</td><td class="${tone(cl.avg)}">${pct(cl.avg, 2)}<small>${cl.hit.toFixed(0)}% hit</small></td><td class="${pu ? tone(pu.avg) : ''}">${pu ? `${pct(pu.avg, 2)}<small>${pu.hit.toFixed(0)}% hit</small>` : '—'}</td><td>${pu ? `${pu.fill.toFixed(0)}%` : '0%'}</td><td class="${pu ? tone(pu.perSignal) : ''}">${pu ? pct(pu.perSignal, 2) : '—'}</td></tr>`;
+        }).join('')}</table>`;
+      }).join('')}
+    </section>` : ''}
     <section class="bt-sec">
       <h3>By market trend</h3>
       <p>Setups shown = confidence 50+. “Every stock” is the plain long (or short) with the same stop and goal.</p>
