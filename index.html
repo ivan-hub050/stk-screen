@@ -47,8 +47,8 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
 .note button{background:none;border:0;color:var(--muted);font-size:20px;line-height:1;min-width:32px;min-height:32px;cursor:pointer}
 
 /* lenses */
-.modes{display:grid;grid-template-columns:1fr 1fr;gap:0;margin-top:18px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.modes button{min-height:46px;border:0;background:var(--panel);color:var(--muted);font-family:var(--disp);font-weight:700;font-size:15.5px;cursor:pointer}
+.modes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;margin-top:18px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.modes button{min-height:46px;border:0;background:var(--panel);color:var(--muted);font-family:var(--disp);font-weight:700;font-size:14.5px;cursor:pointer;padding:0 4px}
 .modes button[aria-pressed=true]{background:var(--amber);color:#0B0E13}
 .lenses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:18px;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
 .lenses button{min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-family:var(--disp);font-weight:600;font-size:15px;cursor:pointer}
@@ -86,6 +86,7 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
   <nav class="modes" aria-label="Mode">
     <button data-mode="swing" aria-pressed="true">Swing setups</button>
     <button data-mode="day" aria-pressed="false">Day movers</button>
+    <button data-mode="bt" aria-pressed="false">Backtest</button>
   </nav>
 
   <style>
@@ -100,6 +101,7 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
   .mk-sec.good b{color:var(--bull)}.mk-sec.risk b{color:var(--bear)}
   .mk-sec[aria-pressed=true]{border-color:var(--amber)}
   .mk-note{margin:6px 0 0;font-size:11.5px;color:var(--muted)}
+  .live-dot{font-family:var(--disp);font-size:11.5px;font-weight:600;color:var(--bull);white-space:nowrap}
   .mk-day{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
   .mk-score{font-family:var(--mono);font-weight:500;margin-left:4px}
   .mk-parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-top:10px}
@@ -271,7 +273,7 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
         <button class="btn primary" id="movers-btn">Load today’s movers</button>
         <span id="movers-at" class="muted" style="font-size:12.5px"></span>
       </div>
-      <p>Top 50 S&amp;P 500 and Nasdaq-100 stocks by today’s move, ranked by how well they set up for a day trade. Prices run 15 minutes behind, so check the live quote in your broker before you enter.</p>
+      <p>Top 50 S&amp;P 500 and Nasdaq-100 stocks by today’s move, ranked by how well they set up for a day trade. During market hours prices are live (IEX) and refresh every minute while you watch; volume and VWAP run 15 minutes behind. Confirm the quote in your broker before you enter.</p>
       <div class="seg" role="group" aria-label="Sort">
         <button data-daysort="conf" aria-pressed="true">Best setups first</button>
         <button data-daysort="move" aria-pressed="false">Biggest moves first</button>
@@ -280,6 +282,40 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
     <div class="rhead"><h2>Today’s movers</h2><span id="day-count"></span></div>
     <div id="fslot-day"></div>
     <div id="day-results"></div>
+  </div>
+
+  <style>
+  .bt-sec{margin-top:16px;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+  .bt-sec h3{margin:0;font-family:var(--disp);font-size:16px}
+  .bt-sec > p,.bt-sec .note{margin:6px 0 0;font-size:12.5px;color:var(--muted)}
+  .bt-take{margin:10px 0 0;padding-left:18px;font-size:14px;line-height:1.45}
+  .bt-take li{margin-top:6px}
+  .bt-tbl{width:100%;border-collapse:collapse;margin-top:10px;font-size:12.5px}
+  .bt-tbl th{font-family:var(--disp);font-weight:600;font-size:11.5px;color:var(--muted);text-align:right;padding:4px 4px;border-bottom:1px solid var(--line)}
+  .bt-tbl th:first-child,.bt-tbl td:first-child{text-align:left}
+  .bt-tbl td{font-family:var(--mono);text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+  .bt-tbl td:first-child{font-family:var(--body,inherit);font-size:12.5px}
+  .bt-tbl tr.base td{color:var(--muted)}
+  .bt-tbl small{display:block;font-size:10.5px;color:var(--muted)}
+  .bt-tbl .thin td{opacity:.45}
+  .bt-odds{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
+  .bt-odds b{color:var(--ink);font-weight:600}
+  </style>
+  <div id="bt-view" hidden>
+    <section class="day-ctl" aria-label="Backtest">
+      <p style="margin-top:0">Replays the scanner on past prices. Every 5th trading day it scores every stock the way it would have that day, using only data up to then, then checks what happened over your hold: did the trade reach your goal before its stop?</p>
+      <label class="field"><span>Test period</span><select id="bt-years"><option value="1">Last year</option><option value="2">Last 2 years</option><option value="3">Last 3 years</option></select></label>
+      <div class="scan-row">
+        <button class="btn primary" id="bt-run">Run backtest</button>
+        <button class="btn" id="bt-stop" hidden>Stop</button>
+      </div>
+      <div class="prog" id="bt-prog" hidden>
+        <div class="bar"><i id="bt-bar"></i></div>
+        <p id="bt-text" style="margin:6px 0 0;font-size:12.5px;color:var(--muted)"></p>
+      </div>
+      <p id="bt-hint"></p>
+    </section>
+    <div id="bt-results"></div>
   </div>
 
   <style>
@@ -337,13 +373,15 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
     <div class="pb">
       <p>Each stock's price history (300 trading days, one API call) gives RSI(14), the 50- and 200-day averages, YTD and 1- and 3-month returns, the 52-week range, average volume and ATR(14). The S&amp;P comparison uses SPY.</p>
       <h3 class="up">▲ Momentum, 0–100</h3>
-      <p>Trend (25): price above a rising 50-day, which is above the 200-day. Strength vs the S&amp;P over 3 months (25). RSI near 62 (20). Near the 52-week high (15). Not stretched: within 3 ATRs of the 50-day (15). "Extended" flags chase risk.</p>
+      <p>Trend (20): price above a rising 50-day, which is above the 200-day. Strength vs the S&amp;P over 3 months (15). Smoothness (20): how big the 3-month gain is next to the stock's normal day-to-day swings, plus how straight the climb has been. Steady trends tend to keep going; jumpy ones shake you out. RSI near 62 (15). Near the 52-week high (15). Not stretched: within 3 ATRs of the 50-day (15). "Extended" flags chase risk.</p>
       <h3 class="disp" style="color:var(--amber)">▲ Turnaround, 0–100</h3>
       <p>Short window: a hard drop that has just started to recover. The drop from the 3-month high (25), full marks at 30% and discounted past 60%. The turn (25): up over the last week and back above the 10-day average. Back above the 20-day average (20). RSI near 47 after dipping under 35 in the last two weeks (20). This week's volume above normal (10). The stop goes just under the 10-day low, as long as that's 1–3 ATRs away, because a bounce is proven wrong if it breaks the recent low. "Still making new lows" flags a falling knife.</p>
       <h3 class="dn">▼ Down momentum, 0–100</h3>
-      <p>The mirror of up momentum. Trend (25): price below a falling 50-day, which is below the 200-day. Lagging the S&amp;P over 3 months (25). RSI near 38 (20). Near the 52-week low (15). Not stretched: within 3 ATRs below the 50-day (15). "Oversold" flags squeeze risk.</p>
+      <p>The mirror of up momentum. Trend (20): price below a falling 50-day, which is below the 200-day. Lagging the S&amp;P over 3 months (15). Smoothness of the slide (20). RSI near 38 (15). Near the 52-week low (15). Not stretched: within 3 ATRs below the 50-day (15). "Oversold" flags squeeze risk.</p>
       <h3 class="dn">▼ Rollover, 0–100</h3>
       <p>RSI near 52, rolling over but not oversold (20). Lagging the S&amp;P YTD (20). Negative 3-month momentum (25). Below a 50-day that's under the 200-day (20). Still well above the 52-week low, so room to fall and less squeeze risk (15).</p>
+      <h3>Volume: accumulation and distribution</h3>
+      <p>Over the last 50 days, the scan adds up the volume on up days and on down days. When up days carry 1.3x or more the volume of down days, big buyers are likely adding (accumulation): longs gain 4 confidence points, 6 when it's 1.6x or more, and shorts lose the same. Distribution, down days carrying the heavier volume, works the other way. It applies to every setup.</p>
       <h3>Candlesticks and chart patterns</h3>
       <p>Each scan also reads the daily candles. Candlestick patterns from the last 3 days: bullish/bearish engulfing, hammer, shooting star, morning/evening star, three white soldiers/black crows, plus doji and inside days (indecision). Chart patterns: higher highs and higher lows (or the reverse), double bottoms and tops, breakouts and breakdowns from a tight 20-day range, and bull/bear flags. Support and resistance come from real swing highs and lows. A pattern pointing the trade's way adds a few confidence points, one pointing against it subtracts, capped at ±10. Patterns are weaker evidence than trend and momentum, so they nudge the score rather than drive it. The mini chart shows the last 40 days, the 20- and 50-day averages, support, resistance, your stop and target, and triangles where a pattern fired.</p>
       <h3>One-day events and buyouts</h3>
@@ -351,12 +389,14 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
       <h3>Market and sector</h3>
       <p>The market read comes from SPY (against its 50- and 200-day averages, its distance from the high, the last month) and breadth: the share of all scanned stocks above their own 50-day. Strong uptrend, uptrend, mixed, downtrend or selloff. Longs gain a little in an uptrend and lose 12 in a downtrend and 25 in a selloff, where they also can't rate above Medium. Shorts mirror that. Each stock's sector fund (XLK, XLF, XLE and so on) is checked against the S&amp;P: trading with a leading sector adds 4, against it costs 8. Day trades use today's sentiment instead: a −100 to +100 blend of the S&amp;P today (30%), breadth, meaning the share of the full list that's up (25%), the Nasdaq-100 and small caps (15%), the VIXY fear gauge (15%) and, with an Alpha Vantage key, the average sentiment of the latest market news (15%), refreshed at most every 2 hours. A day trade against sentiment past ±15 loses 8 points; past ±40 it loses 15 and can't rate High. The sector's move today still counts on top.</p>
       <h3>Confidence and thesis</h3>
-      <p>The big number on each card is confidence, not odds of profit. It blends the setup score with six checks: price vs the 50-day, the 50-day's direction, the last month's move, strength vs the S&amp;P, RSI not stretched, and the long-term trend (or, for reversals, whether the turn has started). It loses points for earnings inside your window, risk flags, a level sitting before the target, and mixed signals where the opposite trade scores almost as well. High is 70+, Medium 50–69. Results are sorted by confidence. The thesis is written from the same price data, so it knows nothing about news, guidance or the business.</p>
+      <p>The big number on each card is confidence, not odds of profit. It blends the setup score with six checks: price vs the 50-day, the 50-day's direction, the last month's move, strength vs the S&amp;P, RSI not stretched, and the long-term trend (or, for reversals, whether the turn has started). Trend setups add a seventh: whether the move has been steady or choppy. It loses points for earnings inside your window, risk flags, a level sitting before the target, and mixed signals where the opposite trade scores almost as well. High is 70+, Medium 50–69. Results are sorted by confidence. The thesis is written from the same price data, so it knows nothing about news, guidance or the business.</p>
       <h3>Trade plan</h3>
       <p>Entry is the last close. The stop sits 2 ATRs away, which gives the trade room for normal daily noise. The target is twice that distance, so 2:1 reward to risk. If the 50-day, 200-day or 52-week high/low sits between entry and target, the card names it, because price often stalls there.</p>
       <p>Shares = your amount per trade ÷ the entry price. The card shows the dollars you'd lose at the stop and make at your goal and at the target. "Usually moves" is the stock's daily range (ATR) scaled to your holding period, a rough guide to how far it typically travels. If that's at least your goal, the goal fits; within 70% of it, it's a stretch; below that, it's unlikely. Hitting the goal on single trades doesn't mean the whole account grows that fast: some trades hit the stop.
       <h3>Day movers</h3>
       <p>The 50 biggest movers today, both directions, ranked by six checks: a move of 2%+; volume at 1.5x+ its normal pace for this time of day; holding near the day's high (long) or low (short); on the right side of VWAP, the average price paid today; not already past 1.5x its usual daily range; and moving with its daily trend (needs a swing scan). Points come off if it's stretched far from VWAP. The stop sits just past VWAP, 0.3–0.75 of a usual day's range away; the target is twice that. Every day trade closes by the bell. Day movers use their own goal (1% by default), separate from the swing goal.</p>
+      <h3>Backtest</h3>
+      <p>The Backtest tab downloads 1 to 3 years of daily prices (plus 300 days of warmup) and replays the scanner every 5th trading day, using only the prices up to that day. Every stock is scored under every setup with that day's market and sector read, then the trade is played forward: entry at that day's close, and whichever comes first of your goal or the stop within your hold. A gap past either fills at the open; a day that touches both counts as the stop. You get results by confidence, by setup, by market trend, by year, and for each signal with and without it, including 6- and 12-month momentum, which aren't in the scores. Once you've run it, swing cards show how past setups like them did. The price history isn't saved, only the summary.</p>
       <p>These are mechanical starting points, not advice. They don't know about news, guidance, debt or sector moves. Check the chart and the business before you size a trade. Shorts can lose more than you put in.</p>
     </div>
   </details>
@@ -374,6 +414,30 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
 const Engine = (() => {
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
   const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+  const stdev = a => { const mu = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - mu) ** 2, 0) / Math.max(a.length - 1, 1)); };
+
+  /* Trend quality over the last k days.
+     vam: the k-day log return divided by its normal noise (daily stdev x sqrt(k)), like a t-stat of the move.
+     r2: how straight the log-price line is (1 = a ruler, near 0 = chop). slope: annualized %, sign gives direction. */
+  function trendQuality(c, k = 63) {
+    const n = c.length;
+    if (n < k + 1) return null;
+    const y = c.slice(n - k).map(Math.log), xm = (k - 1) / 2, ym = mean(y);
+    let sxy = 0, sxx = 0, syy = 0;
+    for (let i = 0; i < k; i++) { const dx = i - xm, dy = y[i] - ym; sxy += dx * dy; sxx += dx * dx; syy += dy * dy; }
+    const rets = [];
+    for (let i = n - k; i < n; i++) rets.push(Math.log(c[i] / c[i - 1]));
+    const sd = stdev(rets);
+    return { r2: syy > 0 ? (sxy * sxy) / (sxx * syy) : 0, vam: sd > 0 ? Math.log(c[n - 1] / c[n - 1 - k]) / (sd * Math.sqrt(k)) : 0, slope: (sxy / sxx) * 252 * 100 };
+  }
+
+  // Up/down volume: volume on up days over volume on down days, last k days. Above 1.3 big buyers are adding; under 0.77 they're selling.
+  function upDownVol(c, v, k = 50) {
+    const n = c.length;
+    let up = 0, dn = 0;
+    for (let i = Math.max(1, n - k); i < n; i++) { if (c[i] > c[i - 1]) up += v[i]; else if (c[i] < c[i - 1]) dn += v[i]; }
+    return dn > 0 ? up / dn : up > 0 ? 9 : 1;
+  }
 
   function smaEnding(arr, n, end) {
     if (end + 1 < n) return NaN;
@@ -458,7 +522,7 @@ const Engine = (() => {
       dollarVol: mean(v.slice(n - 50)) * price,
       atr: atr(h, l, c),
       // short-window fields for the Turnaround lens
-      v: 4,
+      v: 5,
       ma10: smaEnding(c, 10, n - 1),
       ma20: smaEnding(c, 20, n - 1),
       mom5: (price / c[n - 6] - 1) * 100,
@@ -469,6 +533,11 @@ const Engine = (() => {
       pat: patterns(bars),
       chart: chartData(bars),
       event: oneDayEvent(bars, atr(h, l, c)),
+      smooth: trendQuality(c, 63),
+      ud: upDownVol(c, v, 50),
+      // longer momentum, skipping the last month: measured by the backtest, not scored
+      mom12_1: n >= 253 ? (c[n - 22] / c[n - 253] - 1) * 100 : NaN,
+      mom6_1: (c[n - 22] / c[n - 127] - 1) * 100,
     };
   }
 
@@ -624,19 +693,34 @@ const Engine = (() => {
 
   /* Each score returns {score 0-100, tags:[{t, k}]} where k is good | watch | risk */
 
+  /* Smoothness, 0-20: a steady move in the trade's direction. 12 for the move vs its noise (full at 2x),
+     8 for a straight path (R² 0.4 to 0.85; random walks often fit a line by luck, so the bar is high).
+     Old cached data without it gets a neutral 10. */
+  function smoothScore(sm, dir) {
+    if (!sm) return 10;
+    const aligned = dir * sm.slope > 0;
+    return clamp((dir * sm.vam) / 2 * 12, 0, 12) + (aligned ? clamp((sm.r2 - 0.4) / 0.45 * 8, 0, 8) : 0);
+  }
+  const isSmooth = (sm, dir) => !!sm && dir * sm.slope > 0 && sm.r2 >= 0.75 && dir * sm.vam >= 1.5;
+  const isChoppy = (sm, dir) => !!sm && (dir * sm.vam < 0.75 || sm.r2 < 0.4);
+
   function momentum(m, b) {
     const tags = [];
     const up = m.price > m.ma50 && m.ma50 > m.ma200;
-    let trend = up ? (m.ma50Slope > 0 ? 25 : 18)
-      : m.price > m.ma50 ? 10
-      : m.ma50 > m.ma200 ? 6 : 0;
+    let trend = up ? (m.ma50Slope > 0 ? 20 : 14)
+      : m.price > m.ma50 ? 8
+      : m.ma50 > m.ma200 ? 5 : 0;
     if (up) tags.push({ t: 'Uptrend intact', k: 'good' });
 
     const rs = m.mom3m - b.mom3m;
-    const rsScore = clamp(rs / 20 * 25, 0, 25);
+    const rsScore = clamp(rs / 20 * 15, 0, 15);
     if (rs >= 10) tags.push({ t: 'Leader vs S&P', k: 'good' });
 
-    let rsiScore = clamp(20 - Math.abs(m.rsi - 62) * 0.8, 0, 20);
+    const smScore = smoothScore(m.smooth, 1);
+    if (isSmooth(m.smooth, 1)) tags.push({ t: 'Smooth trend', k: 'good' });
+    else if (up && isChoppy(m.smooth, 1)) tags.push({ t: 'Choppy trend', k: 'watch' });
+
+    let rsiScore = clamp(15 - Math.abs(m.rsi - 62) * 0.6, 0, 15);
     if (m.rsi > 78) rsiScore *= 0.3;
 
     const pos = rangePos(m);
@@ -648,7 +732,7 @@ const Engine = (() => {
     if (up && ext >= 0 && ext <= 1) tags.push({ t: 'Pullback to 50-day', k: 'watch' });
     if (ext > 5 || m.rsi > 75) tags.push({ t: 'Extended — chase risk', k: 'risk' });
 
-    return { score: Math.round(clamp(trend + rsScore + rsiScore + highScore + extScore, 0, 100)), tags };
+    return { score: Math.round(clamp(trend + rsScore + smScore + rsiScore + highScore + extScore, 0, 100)), tags };
   }
 
   /* Turnaround, short window: a hard drop from the 3-month high that has started to recover
@@ -711,16 +795,20 @@ const Engine = (() => {
   function downtrend(m, b) {
     const tags = [];
     const down = m.price < m.ma50 && m.ma50 < m.ma200;
-    const trend = down ? (m.ma50Slope < 0 ? 25 : 18)
-      : m.price < m.ma50 ? 10
-      : m.ma50 < m.ma200 ? 6 : 0;
+    const trend = down ? (m.ma50Slope < 0 ? 20 : 14)
+      : m.price < m.ma50 ? 8
+      : m.ma50 < m.ma200 ? 5 : 0;
     if (down) tags.push({ t: 'Downtrend intact', k: 'good' });
 
     const rs = b.mom3m - m.mom3m;
-    const rsScore = clamp(rs / 20 * 25, 0, 25);
+    const rsScore = clamp(rs / 20 * 15, 0, 15);
     if (rs >= 10) tags.push({ t: 'Laggard vs S&P', k: 'good' });
 
-    let rsiScore = clamp(20 - Math.abs(m.rsi - 38) * 0.8, 0, 20);
+    const smScore = smoothScore(m.smooth, -1);
+    if (isSmooth(m.smooth, -1)) tags.push({ t: 'Smooth downtrend', k: 'good' });
+    else if (down && isChoppy(m.smooth, -1)) tags.push({ t: 'Choppy trend', k: 'watch' });
+
+    let rsiScore = clamp(15 - Math.abs(m.rsi - 38) * 0.6, 0, 15);
     if (m.rsi < 22) rsiScore *= 0.3;
 
     const pos = rangePos(m);
@@ -732,7 +820,7 @@ const Engine = (() => {
     if (down && ext >= 0 && ext <= 1) tags.push({ t: 'Bounce into 50-day', k: 'watch' });
     if (ext > 5 || m.rsi < 25) tags.push({ t: 'Oversold — squeeze risk', k: 'risk' });
 
-    return { score: Math.round(clamp(trend + rsScore + rsiScore + lowScore + extScore, 0, 100)), tags };
+    return { score: Math.round(clamp(trend + rsScore + smScore + rsiScore + lowScore + extScore, 0, 100)), tags };
   }
 
   // Turnarounds are proven wrong under the recent low, so their stop goes just below it
@@ -821,6 +909,13 @@ const Engine = (() => {
         ? [dir * (m.ma50 - m.ma200) > 0, L ? '50-day above the 200-day: long-term trend agrees' : '50-day below the 200-day: long-term trend agrees', L ? '50-day still below the 200-day' : '50-day still above the 200-day']
         : [dir * m.mom3m > 0, `${pf(m.mom3m)} over 3 months: the turn has started`, `${pf(m.mom3m)} over 3 months: no turn yet`],
     ];
+    if (CONTINUATION[lensKey] && m.smooth) {
+      const x = dir * m.smooth.vam, word = L ? 'climb' : 'slide';
+      checks.push([x >= 1 && m.smooth.r2 >= 0.6,
+        `Steady ${word}: the 3-month move is ${x.toFixed(1)}x its day-to-day noise`,
+        x >= 1 ? `Choppy ${word}: big swings along the way (trend line fit ${(m.smooth.r2 * 100).toFixed(0)}%), easy to get shaken out`
+          : `Weak trend: the 3-month move is only ${Math.max(x, 0).toFixed(1)}x its day-to-day noise`]);
+    }
     const pros = checks.filter(c => c[0]).map(c => c[1]);
     const cons = checks.filter(c => !c[0]).map(c => c[2]);
     let pen = 0;
@@ -845,7 +940,9 @@ const Engine = (() => {
     }
     const cx = contextEffects(side, opts.ctx);
     pros.push(...cx.pros); cons.push(...cx.cons);
-    let conf = Math.min(cx.cap, Math.round(clamp(score * 0.55 + agree * 45 - pen + pa.adj + cx.adj, 0, 100)));
+    const ac = accumEffects(m.ud, dir);
+    pros.push(...ac.pros); cons.push(...ac.cons);
+    let conf = Math.min(cx.cap, Math.round(clamp(score * 0.55 + agree * 45 - pen + pa.adj + cx.adj + ac.adj, 0, 100)));
     if (ev && ev.pinned) {
       cons.unshift(`Likely pending buyout: ${evTxt}, then pinned in a ${ev.postRange.toFixed(1)}% range with tiny daily moves. Upside is capped near the deal price, and if the deal breaks it can drop most of that jump`);
       conf = Math.min(conf, 15);
@@ -864,6 +961,23 @@ const Engine = (() => {
     return { conf, level, pros, cons, against: cx.against, thesis: `${lead}${pa.line}${cx.line} ${wrong}` };
   }
 
+
+  /* Volume behind the move: accumulation (up days on heavier volume) backs longs, distribution backs shorts.
+     ±4 confidence, ±6 when lopsided (1.6x or more). */
+  function accumEffects(ud, dir) {
+    const out = { adj: 0, pros: [], cons: [], tag: null };
+    if (!(ud > 0)) return out;
+    const acc = ud >= 1.3, dist = ud <= 0.77;
+    if (!acc && !dist) return out;
+    const ratio = acc ? ud : 1 / ud, withIt = (acc ? 1 : -1) === dir, mag = ratio >= 1.6 ? 6 : 4;
+    const line = acc
+      ? `Accumulation: up days drew ${ratio.toFixed(1)}x the volume of down days over 50 days (big buyers adding)`
+      : `Distribution: down days drew ${ratio.toFixed(1)}x the volume of up days over 50 days (big sellers unloading)`;
+    out.adj = withIt ? mag : -mag;
+    (withIt ? out.pros : out.cons).push(line);
+    out.tag = { t: acc ? 'Accumulation' : 'Distribution', k: withIt ? 'good' : 'risk' };
+    return out;
+  }
 
   /* How the chart patterns bear on a trade in direction dir: small confidence nudges (capped at ±10),
      plus lines for the For/Against lists and one sentence for the thesis. */
@@ -999,6 +1113,31 @@ const Engine = (() => {
     return out;
   }
 
+
+  /* Live prices (Alpaca's free real-time IEX feed). IEX is one exchange, so its price tracks the market
+     closely but its volume is thin: use it for price only. */
+  const parseTs = t => Date.parse(String(t || '').replace(/(\.\d{3})\d+/, '$1'));
+  function pickLive(snap, now = Date.now()) {
+    if (!snap) return null;
+    const tr = snap.latestTrade, q = snap.latestQuote;
+    if (tr && tr.p > 0 && now - parseTs(tr.t) <= 120000) return { p: tr.p, t: tr.t, src: 'trade' };
+    if (q && q.bp > 0 && q.ap > 0 && now - parseTs(q.t) <= 120000) {
+      const mid = (q.ap + q.bp) / 2;
+      if ((q.ap - q.bp) / mid <= 0.006) return { p: mid, t: q.t, src: 'quote' };
+    }
+    return null;
+  }
+  const nyDate = t => new Date(typeof t === 'number' ? t : parseTs(t)).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  // Re-price day metrics at a live price; volume, VWAP and the prior close stay from the delayed full-market data.
+  // Skipped when the delayed bar is from another session (the first 15 minutes after the open).
+  function applyLive(dm, live) {
+    if (!dm || !live) return dm;
+    if (dm.date && live.t && nyDate(live.t) !== dm.date) return dm;
+    const last = live.p, hi = Math.max(dm.hi, last), lo = Math.min(dm.lo, last), range = hi - lo;
+    return { ...dm, last, hi, lo, change: (last / dm.prev - 1) * 100, posInDay: range > 0 ? (last - lo) / range : 0.5,
+      rangeUsed: dm.atr > 0 ? range / dm.atr : dm.rangeUsed, live: true, liveAt: live.t };
+  }
+
   /* ---------- Day trading ----------
      snap: Alpaca snapshot {latestTrade:{p}, dailyBar:{o,h,l,c,v,vw,t}, prevDailyBar:{c,h,l,v}}
      ref:  the stock's swing metrics if scanned (gives ATR, 50-day volume and trend); may be null
@@ -1108,9 +1247,203 @@ const Engine = (() => {
     return rows;
   }
 
-  return { rsi, atr, metrics, momentum, turnaround, downtrend, short, rollover: short, LENSES, plan, assess, patternEffects, oneDayEvent, SECTOR_ETF, SECTOR_SHORT, marketRegime, sectorState, contextEffects, dayContextEffects, daySentiment, stopLevelFor, rsiSeries, patterns, chartData, dayMetrics, dayPlan, dayAssess, daysUntil, parseCSV, rangePos, clamp };
+  return { rsi, atr, metrics, momentum, turnaround, downtrend, short, rollover: short, LENSES, plan, assess, trendQuality, upDownVol, smoothScore, isSmooth, isChoppy, accumEffects, parseTs, nyDate, pickLive, applyLive, patternEffects, oneDayEvent, SECTOR_ETF, SECTOR_SHORT, marketRegime, sectorState, contextEffects, dayContextEffects, daySentiment, stopLevelFor, rsiSeries, patterns, chartData, dayMetrics, dayPlan, dayAssess, daysUntil, parseCSV, rangePos, clamp };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
+
+</script>
+<script>
+/* Backtest: replays the scanner over past dates and grades every setup by what happened next.
+   No lookahead: each date's scores use only the 300 sessions up to and including that date.
+   Pure functions; the app supplies the price history. */
+const Backtest = (() => {
+  const E = typeof Engine !== 'undefined' ? Engine : require('./engine.js');
+  const LENS_KEYS = Object.keys(E.LENSES);
+  const ETF_SET = new Set(Object.values(E.SECTOR_ETF));
+  const BUCKETS = [90, 80, 70, 60, 50, 30, 0];
+  const bucketOf = conf => String(BUCKETS.find(x => conf >= x));
+  const WINDOW = 300;
+
+  /* Enter at the close of bars[i]; over the next holdDays sessions, the first of stop or goal wins.
+     A gap past either fills at the open. Both inside one day counts as the stop (we can't see which came first).
+     Neither: exit at the close of the last day. ret is % in the trade's favor. */
+  function simulate(bars, i, side, entry, stop, goalPrice, holdDays) {
+    const dir = side === 'long' ? 1 : -1;
+    for (let k = 1; k <= holdDays; k++) {
+      const b = bars[i + k];
+      if (!b) break;
+      if (dir * (b.o - stop) <= 0) return { out: 'stop', ret: dir * (b.o / entry - 1) * 100, days: k };
+      if (dir * (b.o - goalPrice) >= 0) return { out: 'goal', ret: dir * (b.o / entry - 1) * 100, days: k };
+      if (dir > 0 ? b.l <= stop : b.h >= stop) return { out: 'stop', ret: dir * (stop / entry - 1) * 100, days: k };
+      if (dir > 0 ? b.h >= goalPrice : b.l <= goalPrice) return { out: 'goal', ret: dir * (goalPrice / entry - 1) * 100, days: k };
+    }
+    const j = Math.min(i + holdDays, bars.length - 1);
+    return { out: 'time', ret: dir * (bars[j].c / entry - 1) * 100, days: j - i };
+  }
+
+  const acc = () => ({ n: 0, goal: 0, stop: 0, time: 0, pos: 0, sum: 0, sq: 0 });
+  function add(a, r) { a.n++; a[r.out]++; if (r.ret > 0) a.pos++; a.sum += r.ret; a.sq += r.ret * r.ret; }
+  function merge(list) { const t = acc(); for (const a of list) for (const k in t) t[k] += a[k] || 0; return t; }
+  // Display numbers: hit = % that reached the goal first, win = % that made money, avg = average % per trade
+  function stats(a) {
+    if (!a || !a.n) return null;
+    const avg = a.sum / a.n, v = Math.max(a.sq / a.n - avg * avg, 0) * a.n / Math.max(a.n - 1, 1);
+    return { n: a.n, hit: a.goal / a.n * 100, stopRate: a.stop / a.n * 100, win: a.pos / a.n * 100, avg, se: Math.sqrt(v / a.n) };
+  }
+
+  // For each master date, the index of the same date in bars (or -1). Both sorted ascending.
+  function align(master, bars) {
+    const out = new Int32Array(master.length).fill(-1);
+    let j = 0;
+    for (let k = 0; k < master.length; k++) {
+      while (j < bars.length && bars[j].d < master[k]) j++;
+      if (j < bars.length && bars[j].d === master[k]) out[k] = j;
+    }
+    return out;
+  }
+
+  const FACTORS = {
+    trend: 'Trend lined up (50-day and 200-day)',
+    rs: 'Beating the S&P by 10+ pts (shorts: trailing)',
+    smooth: 'Smooth trend in the trade’s direction',
+    choppy: 'Choppy or weak trend',
+    accum: 'Volume backs it (accumulation / distribution)',
+    accumAgainst: 'Volume against it',
+    patWith: 'Chart pattern backs it',
+    patAgainst: 'Chart pattern against it',
+    mktWith: 'Market trend with it',
+    mktAgainst: 'Market trend against it',
+    secWith: 'Sector with it',
+    secAgainst: 'Sector against it',
+    event: 'Move came from one day (or buyout)',
+    stretched: 'RSI stretched (70+ long, 30- short)',
+    mom6: '6-month momentum agrees (not scored)',
+    mom12: '12-month momentum agrees (not scored)',
+    mom12strong: '12-month momentum strong, 25%+ (not scored)',
+  };
+  function factorFlags(m, b, dir, market, sector) {
+    const sm = m.smooth, ac = E.accumEffects(m.ud, dir).adj, pa = E.patternEffects(m.pat, dir).adj, ev = m.event;
+    return {
+      trend: dir * (m.price - m.ma50) > 0 && dir * (m.ma50 - m.ma200) > 0,
+      rs: dir * (m.mom3m - b.mom3m) >= 10,
+      smooth: E.isSmooth(sm, dir),
+      choppy: E.isChoppy(sm, dir),
+      accum: ac > 0, accumAgainst: ac < 0,
+      patWith: pa > 0, patAgainst: pa < 0,
+      mktWith: !!market && (dir > 0 ? market.r >= 1 : market.r <= -1),
+      mktAgainst: !!market && (dir > 0 ? market.r <= -1 : market.r >= 1),
+      secWith: !!sector && sector.s === dir, secAgainst: !!sector && sector.s === -dir,
+      event: !!ev && (ev.pinned || (ev.oneEvent && ev.dir === dir)),
+      stretched: dir > 0 ? m.rsi >= 70 : m.rsi <= 30,
+      mom6: isFinite(m.mom6_1) && dir * m.mom6_1 > 0,
+      mom12: isFinite(m.mom12_1) && dir * m.mom12_1 > 0,
+      mom12strong: isFinite(m.mom12_1) && dir * m.mom12_1 >= 25,
+    };
+  }
+
+  /* series: { SYM: [{d,o,h,l,c,v}] } with SPY and the sector funds included. sectorOf: { SYM: 'XLK' }.
+     o: { goalPct, holdDays, invest, step, spanDays, minPrice, minDolVol, shouldStop(), trace(row) }
+     onProgress(done, total, date) may be async: the app uses it to let the page breathe. */
+  async function run(series, sectorOf, o, onProgress = async () => {}) {
+    const spy = series.SPY;
+    const hold = o.holdDays, step = Math.max(1, o.step || 5);
+    if (!spy || spy.length < WINDOW + hold + step) throw new Error('not enough SPY history for a backtest');
+    const master = spy.map(b => b.d);
+    const pos = {};
+    for (const s of Object.keys(series)) pos[s] = align(master, series[s]);
+    const syms = Object.keys(series).filter(s => s !== 'SPY' && !ETF_SET.has(s));
+    const kEnd = master.length - 1 - hold;
+    const kStart = Math.max(WINDOW - 1, o.spanDays ? kEnd - o.spanDays : 0);
+    const dates = [];
+    for (let k = kEnd; k >= kStart; k -= step) dates.push(k);   // anchored on the latest testable date
+    dates.reverse();
+    const win = (bars, i) => bars.slice(Math.max(0, i - WINDOW + 1), i + 1);
+
+    const out = {
+      lens: Object.fromEntries(LENS_KEYS.map(k => [k, Object.fromEntries(BUCKETS.map(x => [String(x), acc()]))])),
+      best: Object.fromEntries(BUCKETS.map(x => [String(x), acc()])),
+      bestSide: { long: Object.fromEntries(BUCKETS.map(x => [String(x), acc()])), short: Object.fromEntries(BUCKETS.map(x => [String(x), acc()])) },
+      regime: { long: {}, short: {} }, regimeAll: { long: {}, short: {} },
+      factors: { long: {}, short: {} },
+      year: {},
+    };
+    for (const side of ['long', 'short']) for (const f of Object.keys(FACTORS)) out.factors[side][f] = { yes: acc(), no: acc() };
+    const stocksSeen = new Set();
+    let evals = 0, work = 0;
+
+    for (let di = 0; di < dates.length; di++) {
+      if (o.shouldStop && o.shouldStop()) break;
+      const k = dates[di];
+      const spyM = E.metrics(win(spy, k));
+      const b = { ytd: spyM.ytd, mom3m: spyM.mom3m };
+      const etfM = {};
+      for (const e of ETF_SET) {
+        const i = pos[e] ? pos[e][k] : -1;
+        if (i >= 209) { try { etfM[e] = E.metrics(win(series[e], i)); } catch { /* skip that fund */ } }
+      }
+      const ms = [];
+      let n = 0, a50 = 0, a200 = 0;
+      for (const s of syms) {
+        const i = pos[s][k], bars = series[s];
+        if (i < 209 || i + hold >= bars.length) continue;
+        let m;
+        try { m = E.metrics(win(bars, i)); } catch { continue; }
+        if (++work % 150 === 0) await onProgress(di + 0.5, dates.length, master[k]);
+        if (!(m.ma50 > 0)) continue;
+        n++; if (m.price > m.ma50) a50++; if (m.price > m.ma200) a200++;
+        if (m.price < (o.minPrice || 0) || m.dollarVol < (o.minDolVol || 0)) continue;
+        ms.push([s, i, m]);
+      }
+      const market = E.marketRegime(spyM, n >= 30 ? a50 / n : null, n >= 30 ? a200 / n : null);
+      const rKey = market ? String(market.r) : 'na', year = master[k].slice(0, 4);
+      for (const [s, i, m] of ms) {
+        const code = sectorOf[s], sector = code && etfM[code] ? E.sectorState(etfM[code], spyM, code) : null;
+        const ctx = { market, sector };
+        let best = null;
+        const byLens = {};
+        for (const key of LENS_KEYS) {
+          const L = E.LENSES[key];
+          const p = E.plan(m, L.side, o.invest, o.goalPct, hold, E.stopLevelFor(key, m));
+          const a = E.assess(s, m, b, key, p, { ctx });
+          const sc = L.score(m, b).score;
+          const r = simulate(series[s], i, L.side, p.entry, p.stop, p.goalPrice, hold);
+          byLens[key] = r;
+          add(out.lens[key][bucketOf(a.conf)], r);
+          if (!best || a.conf > best.conf || (a.conf === best.conf && sc > best.score)) best = { key, side: L.side, conf: a.conf, score: sc, r };
+          if (o.trace) o.trace({ sym: s, date: master[k], lens: key, conf: a.conf, score: sc, out: r.out, ret: r.ret });
+        }
+        stocksSeen.add(s); evals++;
+        const bk = bucketOf(best.conf);
+        add(out.best[bk], best.r); add(out.bestSide[best.side][bk], best.r);
+        for (const [side, key] of [['long', 'momentum'], ['short', 'downtrend']]) add(out.regimeAll[side][rKey] = out.regimeAll[side][rKey] || acc(), byLens[key]);
+        if (best.conf >= 50) {
+          add(out.regime[best.side][rKey] = out.regime[best.side][rKey] || acc(), best.r);
+          const y = out.year[year] = out.year[year] || { long: acc(), short: acc() };
+          add(y[best.side], best.r);
+          const flags = factorFlags(m, b, best.side === 'long' ? 1 : -1, market, sector);
+          for (const f in flags) add(out.factors[best.side][f][flags[f] ? 'yes' : 'no'], best.r);
+        }
+      }
+      await onProgress(di + 1, dates.length, master[k]);
+    }
+    return {
+      v: 1, at: Date.now(), goalPct: o.goalPct, holdDays: hold, step, from: master[dates[0]], to: master[dates[dates.length - 1]],
+      dates: dates.length, stocks: stocksSeen.size, evals,
+      base: { long: merge(Object.values(out.lens.momentum)), short: merge(Object.values(out.lens.downtrend)) },
+      ...out,
+    };
+  }
+
+  // Odds for a live card: same setup, same confidence bucket. Needs 30+ past trades to say anything.
+  function oddsFor(summary, lens, conf) {
+    const a = summary && summary.lens && summary.lens[lens] && summary.lens[lens][bucketOf(conf)];
+    const s = stats(a);
+    return s && s.n >= 30 ? s : null;
+  }
+
+  return { simulate, align, run, stats, merge, bucketOf, oddsFor, factorFlags, FACTORS, BUCKETS, acc, add };
+})();
+if (typeof module !== 'undefined') module.exports = Backtest;
 
 </script>
 <script>
@@ -1151,8 +1484,9 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 const S = load('tscan.settings', {
   tdKey: '', avKey: '', invest: 5000, goalPct: 5, holdDays: 10, goalOnly: false, minPrice: 10, minDolVolM: 20,
   universe: 'index', watch: [], lens: 'all', hideEarn: false, apKey: '', apSecret: '', mode: 'swing', daySort: 'conf', dayGoalPct: 1,
-  f: { conf: 'any', dir: 'any', sector: '', pat: 'any', maxp: 0, withMkt: false },
+  f: { conf: 'any', dir: 'any', sector: '', pat: 'any', maxp: 0, withMkt: false }, btYears: 2,
 });
+const BT = load('tscan.bt', { sum: null });   // backtest summary (the price history itself is never stored)
 if (S.lens === 'short') S.lens = 'rollover';          // renamed from the first version
 delete S.risk; delete S.windowDays;                   // replaced by invest / holdDays
 if (!S.dayGoalSet) {                                   // day trades now have their own goal
@@ -1280,7 +1614,7 @@ async function scan(force) {
     const today = localDay();
     const failedToday = s => C.errors[s] && C.errors[s].d === today;
     const pending = () => {
-      const t = targetList().filter(s => s !== 'SPY').filter(s => force || ((!C.data[s] || C.data[s].fetched !== today || (C.data[s].m.v || 0) < 4) && !failedToday(s)));
+      const t = targetList().filter(s => s !== 'SPY').filter(s => force || ((!C.data[s] || C.data[s].fetched !== today || (C.data[s].m.v || 0) < 5) && !failedToday(s)));
       for (const e of ETFS) if (force || !C.etf[e] || C.etf[e].fetched !== today) t.push(e);   // sector funds last: stocks show up first
       if (!C.bench || C.bench.fetched !== today || !C.bench.m || force) t.unshift('SPY');
       return t;
@@ -1429,8 +1763,11 @@ async function loadMovers() {
       .filter(([sym]) => !EXTRA.includes(sym))
       .filter(([, d]) => d.last >= S.minPrice && d.dollarVol >= S.minDolVolM * 1e6)
       .sort((a, b) => Math.abs(b[1].change) - Math.abs(a[1].change)).slice(0, 50);
-    C.day = { at: Date.now(), elapsed, rows: Object.fromEntries(top), news: {}, ctx: ctxDay };
+    const gauges = {};
+    for (const k of EXTRA) if (rows[k]) gauges[k] = rows[k];
+    C.day = { at: Date.now(), elapsed, rows: Object.fromEntries(top), news: {}, ctx: ctxDay, gauges, live: {}, liveAt: 0 };
     saveC(); render();
+    await fetchLive();
     await fetchNewsMood();
     try {
       const n = await alpaca('/v1beta1/news', { symbols: top.map(t => t[0]).join(','), limit: 50, sort: 'desc', start: new Date(Date.now() - 36 * 3600e3).toISOString() });
@@ -1472,10 +1809,45 @@ function sectorCtx(sym) {
   const code = sectorCode(sym), e = code && C.etf[code];
   return e && C.bench && C.bench.m ? Engine.sectorState(e.m, C.bench.m, code) : null;
 }
+/* Live (IEX) prices for the movers and the market gauges: one request */
+const GAUGES = () => ['SPY', 'QQQ', 'IWM', 'VIXY', ...ETFS];
+let liveBusy = false, keepOrder = false;
+async function fetchLive(auto = false) {
+  if (liveBusy || !haveAlpaca() || !C.day.at || !marketOpenNow()) return;
+  liveBusy = true;
+  try {
+    const syms = [...Object.keys(C.day.rows || {}), ...GAUGES()];
+    const j = await alpaca('/v2/stocks/snapshots', { symbols: syms.join(','), feed: 'iex' });
+    const snaps = j.snapshots || j, live = {};
+    for (const [sym, snap] of Object.entries(snaps)) { const l = Engine.pickLive(snap); if (l) live[sym] = l; }
+    C.day.live = live; C.day.liveAt = Date.now();
+    saveC(); keepOrder = auto; render();
+  } catch { /* fall back to delayed prices */ } finally { liveBusy = false; keepOrder = false; }
+}
+// Live prices count for 5 minutes and only while the market is open
+const liveFresh = () => C.day.liveAt > 0 && Date.now() - C.day.liveAt < 5 * 60e3 && marketOpenNow();
+const liveDm = sym => (liveFresh() ? Engine.applyLive(C.day.rows[sym], (C.day.live || {})[sym]) : C.day.rows[sym]);
+function ctxLive() {
+  const c = C.day.ctx;
+  if (!c) return null;
+  if (!liveFresh()) return c;
+  const ch = (k, fallback) => {
+    const dm = C.day.gauges && C.day.gauges[k], lv = dm ? Engine.applyLive(dm, (C.day.live || {})[k]) : null;
+    return lv && lv.live ? lv.change : fallback;
+  };
+  const etf = {};
+  for (const e of ETFS) etf[e] = ch(e, c.etf ? c.etf[e] : null);
+  return { ...c, spy: ch('SPY', c.spy), qqq: ch('QQQ', c.qqq), iwm: ch('IWM', c.iwm), vixy: ch('VIXY', c.vixy), etf };
+}
+const liveCount = () => Object.keys(C.day.rows || {}).filter(k => liveDm(k).live).length;
+const watchingDay = () => S.mode === 'day' && document.visibilityState === 'visible' && marketOpenNow() && haveAlpaca() && C.day.at && !moversBusy;
+setInterval(() => { if (watchingDay()) fetchLive(true); }, 60000);   // keep live prices fresh while you watch
+document.addEventListener('visibilitychange', () => { if (watchingDay() && !liveFresh()) fetchLive(true); });
+
 const moodFresh = () => (C.mood && C.mood.score != null && Date.now() - C.mood.at < 6 * 3600e3 ? C.mood.score : null);
-function daySent() { const c = C.day.ctx; return c ? Engine.daySentiment({ ...c, news: moodFresh() }) : null; }
+function daySent() { const c = ctxLive(); return c ? Engine.daySentiment({ ...c, news: moodFresh() }) : null; }
 function dayCtx(sym) {
-  const c = C.day.ctx || {}, code = sectorCode(sym);
+  const c = ctxLive() || {}, code = sectorCode(sym);
   return { sent: daySent(), spyDay: c.spy == null ? null : c.spy, secDay: code && c.etf && c.etf[code] != null ? c.etf[code] : null, secCode: code };
 }
 
@@ -1510,7 +1882,7 @@ function rowsForLens() {
     const d = C.data[sym];
     if (!d) continue;
     const m = d.m;
-    if ((m.v || 0) < 4) continue; // scanned by an older version: needs a rescan for the new fields
+    if ((m.v || 0) < 5) continue; // scanned by an older version: needs a rescan for the new fields
     if (m.price < S.minPrice || m.dollarVol < S.minDolVolM * 1e6) continue;
     const earnDate = C.earn.map[sym];
     const earnDays = earnDate ? Engine.daysUntil(earnDate) : null;
@@ -1551,6 +1923,8 @@ function card(r) {
   const mk = marketCtx(), dirN = p.side === 'long' ? 1 : -1;
   if (mk && ((dirN > 0 && mk.r <= -1) || (dirN < 0 && mk.r >= 1))) allTags.unshift({ t: 'Fights the market', k: 'risk' });
   if (r.sec && r.sec.s !== 0) allTags.push({ t: `${r.sec.s === dirN ? 'Strong' : 'Weak'} sector: ${r.sec.name}`, k: r.sec.s === dirN ? 'good' : 'risk' });
+  const acTag = Engine.accumEffects(m.ud, dirN).tag;
+  if (acTag) allTags.push(acTag);
   if (m.event && m.event.pinned) allTags.unshift({ t: `Likely buyout: pinned since ${m.event.ret > 0 ? '+' : ''}${m.event.ret.toFixed(0)}% jump`, k: 'risk' });
   else if (m.event && m.event.oneEvent) allTags.unshift({ t: `One-day ${m.event.ret > 0 ? 'jump' : 'drop'}, flat since`, k: 'risk' });
   if (r.earnSoon) allTags.unshift({ t: r.earnDays === 0 ? 'Earnings today' : `Earnings in ${r.earnDays} day${r.earnDays === 1 ? '' : 's'}`, k: 'risk' });
@@ -1575,6 +1949,7 @@ function card(r) {
     ${allTags.length ? `<div class="tags">${allTags.map(t => `<span class="tag ${t.k}">${esc(t.t)}</span>`).join('')}</div>` : ''}
     ${miniChart(m, p)}
     <p class="thesis">${esc(r.a.thesis)}</p>
+    ${oddsLine(r.lens, r.a.conf)}
     <details class="why"><summary>For it (${r.a.pros.length}) · Against it (${r.a.cons.length})</summary>
       <ul class="pros">${r.a.pros.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       ${r.a.cons.length ? `<ul class="cons">${r.a.cons.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
@@ -1708,7 +2083,7 @@ function render() {
   $('#uni-watch').checked = S.universe === 'watch';
   $('#uni-index-n').textContent = C.uni.list.length ? `${C.uni.list.length} stocks` : 'about 600 stocks';
   $('#uni-watch-n').textContent = `${S.watch.length} stock${S.watch.length === 1 ? '' : 's'}`;
-  const stale = list.filter(s => (!C.data[s] || C.data[s].fetched !== localDay() || (C.data[s].m.v || 0) < 4) && !(C.errors[s] && C.errors[s].d === localDay())).length;
+  const stale = list.filter(s => (!C.data[s] || C.data[s].fetched !== localDay() || (C.data[s].m.v || 0) < 5) && !(C.errors[s] && C.errors[s].d === localDay())).length;
   $('#scan-eta').textContent = scanning ? '' :
     !list.length && S.universe === 'index' ? (haveAlpaca() ? 'About 600 stocks · about 1 min with Alpaca' : 'About 600 stocks · about 80 min on Twelve Data') :
     stale === 0 && list.length ? 'All up to date for today.' :
@@ -1753,6 +2128,7 @@ function render() {
   $('#ap-key').value = S.apKey; $('#ap-secret').value = S.apSecret;
   $('#ap-state').textContent = haveAlpaca() ? 'Alpaca is set: fast scans and Day movers are on.' : 'Add both to turn on fast scans and Day movers.';
   renderDay();
+  renderBacktest();
   $('#invest').value = S.invest; $('#goal').value = S.goalPct; $('#hold').value = S.holdDays; $('#day-goal').value = S.dayGoalPct;
   $('#min-price').value = S.minPrice; $('#min-dv').value = S.minDolVolM;
   $('#watch').value = document.activeElement === $('#watch') ? $('#watch').value : S.watch.join(' ');
@@ -1843,7 +2219,7 @@ function searchMiss() {
 function renderMarket() {
   const mk = marketCtx(), el = $('#market');
   const dsOnly = !mk && S.mode === 'day' && daySent();
-  if (!mk && !dsOnly) { el.hidden = true; return; }
+  if ((!mk && !dsOnly) || S.mode === 'bt') { el.hidden = true; return; }
   el.hidden = false;
   const tone = mk ? (mk.r >= 1 ? 'up' : mk.r <= -1 ? 'dn' : 'mid') : 'mid';
   const secs = mk ? ETFS.map(code => (C.etf[code] ? Engine.sectorState(C.etf[code].m, C.bench.m, code) : null)).filter(Boolean).sort((a, b) => b.rs - a.rs) : [];
@@ -1854,7 +2230,7 @@ function renderMarket() {
     <div class="mk-day">
       <span class="mk-pill ${dtone}">${ds.score >= 15 ? '▲' : ds.score <= -15 ? '▼' : '◆'} Today: ${esc(ds.label)} <b class="mk-score">${ds.score > 0 ? '+' : ''}${ds.score}</b></span>
       <div class="mk-parts">${ds.parts.map(q => `<span class="mk-part ${q.s >= 0.2 ? 'good' : q.s <= -0.2 ? 'risk' : ''}"><small>${esc(q.name)}</small>${esc(q.txt.replace(/^(S&P|fear gauge \(VIXY\)|news mood) /, ''))}</span>`).join('')}</div>
-      <p class="mk-note">Day trades against today's sentiment lose points; past −40 or +40 they can't rate High. Prices 15 min delayed${S.avKey ? '' : '. Add an Alpha Vantage key for news mood'}.</p>
+      <p class="mk-note">Day trades against today's sentiment lose points; past −40 or +40 they can't rate High. ${liveCount() ? 'Prices live (IEX); breadth and volume 15 min delayed' : 'Prices 15 min delayed'}${S.avKey ? '' : '. Add an Alpha Vantage key for news mood'}.</p>
     </div>` : '';
   const advice = !mk ? '' : mk.r <= -2 ? 'Longs are capped at Medium confidence; shorts get a small boost.'
     : mk.r === -1 ? 'Longs lose points; shorts get a small boost.'
@@ -1893,7 +2269,7 @@ function dayCard(sym, dm, news) {
     <header class="ch">
       <div class="dial ${scoreTone(a.conf)}" style="--p:${a.conf}"><b>${a.conf}</b></div>
       <div class="who">
-        <h3>${esc(sym)}<span class="px">$${money(dm.last)}</span><span class="px ${tone(dm.change)}">${pct(dm.change)}</span></h3>
+        <h3>${esc(sym)}<span class="px">$${money(dm.last)}</span><span class="px ${tone(dm.change)}">${pct(dm.change)}</span>${dm.live ? '<span class="live-dot" title="Live IEX price">● Live</span>' : ''}</h3>
         <p class="muted">${esc(meta.n || '')}${meta.n && meta.s ? ' · ' : ''}${esc(meta.s || '')}</p>
         <p class="conf ${a.level.toLowerCase()}">${esc(a.level)} confidence · ${a.conf}<span class="muted"> · day trade</span></p>
       </div>
@@ -1931,38 +2307,276 @@ function dayCard(sym, dm, news) {
         <div><small>At ${p.goalPct}% goal</small><b class="up">+$${money(p.goalGain)}</b><em>$${money(p.goalPrice)}</em></div>
         <div><small>At target</small><b class="up">+$${money(p.gainAtTarget)}</b><em>${pct(Math.abs(p.targetPct), 2)}</em></div>
       </div>` : `<p class="sz">One share costs more than your $${money(S.invest)} per trade.</p>`}
-      <p class="sz">Prices 15 min delayed · confirm live before entering · close by the bell</p>
+      <p class="sz">${dm.live ? `Live price ${esc(new Date(Engine.parseTs(dm.liveAt)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' }))} (IEX) · volume and VWAP 15 min delayed` : 'Price 15 min delayed (live prices run during market hours)'} · confirm in your broker · close by the bell</p>
     </div>
   </article>`;
 }
 
+let dayOrder = null;
 function renderDay() {
   const day = S.mode === 'day';
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode)));
-  $('#swing-view').hidden = day;
+  $('#swing-view').hidden = S.mode !== 'swing';
   $('#day-view').hidden = !day;
+  $('#bt-view').hidden = S.mode !== 'bt';
   if (!day) return;
   document.querySelectorAll('[data-daysort]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.daysort === S.daySort)));
   $('#movers-btn').textContent = moversBusy ? 'Loading…' : C.day.at ? 'Refresh movers' : 'Load today’s movers';
   $('#movers-btn').disabled = moversBusy;
   const age = C.day.at ? Math.round((Date.now() - C.day.at) / 60e3) : null;
-  $('#movers-at').textContent = age === null ? '' : age < 1 ? 'Updated just now' : `Updated ${age} min ago`;
-  const rows = Object.entries(C.day.rows || {});
+  const rows = Object.keys(C.day.rows || {}).map(sym => [sym, liveDm(sym)]);
+  const lc = rows.filter(r => r[1].live).length, la = C.day.liveAt ? new Date(C.day.liveAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '';
+  const sess = rows.length ? rows[0][1].date : '', oldSess = sess && marketOpenNow() && sess !== Engine.nyDate(Date.now());
+  $('#movers-at').textContent = age === null ? '' : [
+    sess ? `${niceDate(sess)} session` : '', `list from ${age < 1 ? 'just now' : `${age} min ago`}`,
+    oldSess ? 'today’s full-market data starts 15 min after the open, so this is the last session for now'
+      : lc ? `live prices ${la} (${lc} of ${rows.length})` : marketOpenNow() ? 'tap Refresh for live prices' : 'live prices run during market hours',
+  ].filter(Boolean).join(' · ');
   const scored = rows.map(([sym, dm]) => {
     const html = dayCard(sym, dm, C.day.news[sym]);
     const da = Engine.dayAssess(sym, dm, Engine.dayPlan(dm, S.invest, S.dayGoalPct), C.data[sym] && C.data[sym].m.pat, dayCtx(sym));
     return { sym, dm, html, conf: da.conf, against: da.against };
   }).filter(r => passes(r.sym, r.dm.change >= 0 ? 'long' : 'short', r.conf, C.data[r.sym] && C.data[r.sym].m.pat, r.dm.last) && !(S.f.withMkt && r.against));
-  scored.sort((a, b) => S.daySort === 'move' ? Math.abs(b.dm.change) - Math.abs(a.dm.change) : b.conf - a.conf || Math.abs(b.dm.change) - Math.abs(a.dm.change));
+  if (keepOrder && dayOrder) {   // a live-price tick keeps cards where you were reading them
+    const pos = new Map(dayOrder.map((s, i) => [s, i])), at = s => (pos.has(s) ? pos.get(s) : 1e9);
+    scored.sort((a, b) => at(a.sym) - at(b.sym));
+  } else scored.sort((a, b) => S.daySort === 'move' ? Math.abs(b.dm.change) - Math.abs(a.dm.change) : b.conf - a.conf || Math.abs(b.dm.change) - Math.abs(a.dm.change));
+  dayOrder = scored.map(r => r.sym);
+  const openWhy = new Set([...document.querySelectorAll('#day-results .card details.why[open]')].map(d => d.closest('.card').dataset.sym));
   const hi = scored.filter(r => r.conf >= 70).length;
   $('#day-count').textContent = C.day.at ? `${scored.length} shown · ${hi} high confidence${Object.keys(C.data).length ? '' : ' · run a swing scan once to add trend and normal volume'}` : '';
   $('#day-results').innerHTML = !haveAlpaca()
     ? `<div class="empty"><p>Day movers need a free Alpaca account. Add your Key ID and Secret in Setup below.</p></div>`
     : !C.day.at ? `<div class="empty"><p>Tap “Load today’s movers” to pull the 50 biggest S&amp;P 500 and Nasdaq-100 moves.</p></div>`
     : scored.length ? scored.map(r => r.html).join('') : `<div class="empty"><p>${query ? `“${esc(query)}” isn’t among today’s top 50 movers with these filters.` : 'No movers pass your filters. Loosen them or tap Clear all filters.'}</p></div>`;
+  for (const d of document.querySelectorAll('#day-results .card details.why')) if (openWhy.has(d.closest('.card').dataset.sym)) d.open = true;
 }
 
 function openPanel(id) { const el = document.getElementById(id); if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+
+/* ---------- backtest ---------- */
+let btBusy = false, btStop = false, btProg = null;
+const shortDate = d => { const [y, mo, dd] = d.split('-').map(Number); return new Date(y, mo - 1, dd).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
+
+// Daily bars for every ticker, years of testing plus a 300-session warmup. Kept in memory only.
+async function fetchHistory(syms, years) {
+  const start = localDay(new Date(Date.now() - (years * 365.25 + 470) * 864e5));
+  const end = new Date(Date.now() - 16 * 60e3).toISOString();
+  const series = {}, dates = new Map();
+  const D = t => { const k = String(t).slice(0, 10); let v = dates.get(k); if (!v) { v = k; dates.set(k, k); } return v; };
+  for (let i = 0; i < syms.length && !btStop; i += 100) {
+    const chunk = syms.slice(i, i + 100);
+    let token = null;
+    do {
+      const params = { symbols: chunk.join(','), timeframe: '1Day', start, end, limit: 10000, adjustment: 'all', feed: 'sip' };
+      if (token) params.page_token = token;
+      const j = await alpaca('/v2/stocks/bars', params);
+      for (const [sym, arr] of Object.entries(j.bars || {})) {
+        const dst = series[sym] || (series[sym] = []);
+        for (const b of arr) dst.push({ d: D(b.t), o: b.o, h: b.h, l: b.l, c: b.c, v: b.v });
+      }
+      token = j.next_page_token;
+      btProg = { phase: 'fetch', done: i, total: syms.length, last: chunk[0] };
+      renderBtProgress();
+      await sleep(320);
+    } while (token && !btStop);
+  }
+  return series;
+}
+
+async function runBacktest() {
+  if (btBusy || scanning) return;
+  if (!haveAlpaca()) { openPanel('setup'); note('The backtest downloads years of prices, so it needs your free Alpaca keys. Add them in Setup.', 'warn'); return; }
+  btBusy = true; btStop = false; clearNotes();
+  btProg = { phase: 'fetch', done: 0, total: 1 };
+  render();
+  let lock = null;
+  try { lock = await navigator.wakeLock?.request('screen'); } catch { lock = null; }
+  try {
+    await ensureUniverse();
+    const years = Number(S.btYears) || 2;
+    const syms = [...new Set(['SPY', ...ETFS, ...C.uni.list])];
+    const series = await fetchHistory(syms, years);
+    if (btStop) { note('Backtest stopped.', 'warn'); return; }
+    const sectorOf = {};
+    for (const sym of C.uni.list) { const c = sectorCode(sym); if (c) sectorOf[sym] = c; }
+    btProg = { phase: 'test', done: 0, total: 1 };
+    renderBtProgress();
+    let lastPaint = 0;
+    const sum = await Backtest.run(series, sectorOf, {
+      goalPct: S.goalPct, holdDays: S.holdDays, invest: S.invest, step: 5, spanDays: Math.round(years * 252),
+      minPrice: S.minPrice, minDolVol: S.minDolVolM * 1e6, shouldStop: () => btStop,
+    }, async (done, total, date) => {
+      btProg = { phase: 'test', done, total, date };
+      if (Date.now() - lastPaint > 120) { lastPaint = Date.now(); renderBtProgress(); }
+      await new Promise(r => setTimeout(r, 0));
+    });
+    if (btStop) { note('Backtest stopped before it finished, so nothing was saved.', 'warn'); return; }
+    sum.years = years;
+    BT.sum = sum; save('tscan.bt', BT);
+  } catch (e) {
+    note(`Backtest: ${e.message}`, 'error');
+    if (e.kind === 'key') openPanel('setup');
+  } finally {
+    btBusy = false; btProg = null;
+    try { await lock?.release(); } catch { /* already released */ }
+    render();
+  }
+}
+
+function renderBtProgress() {
+  $('#bt-run').hidden = btBusy; $('#bt-stop').hidden = !btBusy; $('#bt-years').disabled = btBusy;
+  $('#bt-prog').hidden = !btProg;
+  if (!btProg) return;
+  const p = btProg, frac = p.total ? p.done / p.total : 0;
+  $('#bt-bar').style.width = `${(p.phase === 'fetch' ? frac * 0.45 : 0.45 + frac * 0.55) * 100}%`;
+  $('#bt-text').textContent = p.phase === 'fetch'
+    ? `Downloading price history: ${Math.min(p.done, p.total)} of ${p.total} tickers · keep this screen open`
+    : `Replaying the scanner: ${Math.floor(p.done)} of ${p.total} dates${p.date ? ` (${shortDate(p.date)})` : ''} · keep this screen open`;
+}
+
+// "Backtest odds" on a swing card: same setup, same confidence bucket
+function oddsLine(lens, conf) {
+  const sum = BT.sum, s = sum && Backtest.oddsFor(sum, lens, conf);
+  if (!s) return '';
+  const b = Backtest.bucketOf(conf), range = b === '90' ? '90+' : b === '0' ? 'under 30' : b === '30' ? '30–49' : `${b}s`;
+  const same = sum.goalPct === S.goalPct && sum.holdDays === S.holdDays;
+  return `<p class="bt-odds">Backtest: past ${esc(LENS_INFO[lens].label.toLowerCase())} setups at confidence ${range} hit the ${sum.goalPct}% goal first <b>${s.hit.toFixed(0)}%</b> of the time and averaged <b class="${tone(s.avg)}">${pct(s.avg)}</b> a trade (${s.n.toLocaleString()} trades${same ? '' : `, tested at ${sum.goalPct}% in ${sum.holdDays} days`}).</p>`;
+}
+
+const BUCKET_LABEL = { 90: '90+', 80: '80–89', 70: '70–79', 60: '60–69', 50: '50–59', 30: '30–49', 0: 'Under 30' };
+const REGIME_LABEL = { 2: 'Strong uptrend', 1: 'Uptrend', 0: 'Mixed', '-1': 'Downtrend', '-2': 'Selloff' };
+const fmtN = n => n.toLocaleString();
+function statCells(a, min = 30) {
+  const s = Backtest.stats(a);
+  if (!s) return '<td>—</td><td>—</td><td>—</td>';
+  return `<td>${fmtN(s.n)}</td><td>${s.hit.toFixed(0)}%</td><td class="${tone(s.avg)}">${pct(s.avg, 2)}</td>`;
+}
+const thin = (a, min = 30) => (!a || a.n < min ? ' class="thin"' : '');
+const merged = (obj, keys) => Backtest.merge(keys.map(k => obj[k]).filter(Boolean));
+// Difference in average return, with a rough noise check (two standard errors; overlapping trades make it optimistic)
+function edgeOf(yes, no) {
+  const a = Backtest.stats(yes), b = Backtest.stats(no);
+  if (!a || !b || a.n < 50 || b.n < 50) return null;
+  const d = a.avg - b.avg, se = Math.sqrt(a.se ** 2 + b.se ** 2);
+  return { d, real: Math.abs(d) > 2 * se, a, b };
+}
+
+function btTakeaways(sum) {
+  const out = [], st = Backtest.stats;
+  const hi = st(merged(sum.best, ['70', '80', '90'])), med = st(merged(sum.best, ['50', '60'])), lo = st(merged(sum.best, ['0', '30']));
+  const bl = st(sum.base.long), bs = st(sum.base.short);
+  if (hi && bl) {
+    const beat = hi.avg - Math.max(bl.avg, bs ? bs.avg : -99);
+    out.push(`High-confidence setups (70+) averaged <b class="${tone(hi.avg)}">${pct(hi.avg, 2)}</b> a trade and hit your ${sum.goalPct}% goal first ${hi.hit.toFixed(0)}% of the time (${fmtN(hi.n)} trades). Buying every stock averaged ${pct(bl.avg, 2)}${bs ? `, shorting every stock ${pct(bs.avg, 2)}` : ''}. ${beat > 0.15 ? 'The scores added an edge.' : beat > -0.15 ? 'That’s about the same as picking blindly: treat the scores as a filter, not a signal.' : 'That’s worse than picking blindly in this period: be skeptical of high scores until a longer test says otherwise.'}`);
+  }
+  if (hi && med && lo) {
+    const order = hi.avg > med.avg && med.avg > lo.avg;
+    out.push(order ? `Confidence lined up with results: 70+ beat 50–69 (${pct(med.avg, 2)}), which beat under 50 (${pct(lo.avg, 2)}).`
+      : `Confidence didn’t line up neatly: 70+ ${pct(hi.avg, 2)}, 50–69 ${pct(med.avg, 2)}, under 50 ${pct(lo.avg, 2)}.`);
+  }
+  const lensHi = Object.keys(sum.lens).map(k => ({ k, s: st(merged(sum.lens[k], ['70', '80', '90'])) })).filter(x => x.s && x.s.n >= 50).sort((a, b) => b.s.avg - a.s.avg);
+  if (lensHi.length >= 2) {
+    const top = lensHi[0], bot = lensHi[lensHi.length - 1];
+    out.push(`Best setup at High confidence: ${LENS_INFO[top.k].label} (${pct(top.s.avg, 2)} a trade, ${top.s.hit.toFixed(0)}% hit the goal). Weakest: ${LENS_INFO[bot.k].label} (${pct(bot.s.avg, 2)}).`);
+  }
+  const lw = edgeOf(merged(sum.regime.long, ['1', '2']), merged(sum.regime.long, ['-1', '-2']));
+  if (lw) out.push(`Long setups in an up market averaged ${pct(lw.a.avg, 2)}, in a down market ${pct(lw.b.avg, 2)}. ${lw.d > 0 && lw.real ? 'The market filter earns its keep.' : 'The market filter mattered less than expected in this period.'}`);
+  for (const side of ['long', 'short']) {
+    const f = sum.factors[side];
+    const m12 = edgeOf(f.mom12.yes, f.mom12.no);
+    if (side === 'long' && m12) out.push(`12-month momentum (not in your scores yet): long setups where it agreed averaged ${pct(m12.a.avg, 2)} vs ${pct(m12.b.avg, 2)} where it didn’t. ${m12.real && m12.d > 0.2 ? 'Worth adding to the scores.' : m12.real && m12.d < -0.2 ? 'It would hurt: leave it out.' : 'Not a real difference: leave it out.'}`);
+    const ranked = Object.keys(f).filter(k => !k.startsWith('mom')).map(k => ({ k, e: edgeOf(f[k].yes, f[k].no) })).filter(x => x.e && x.e.real).sort((a, b) => b.e.d - a.e.d);
+    if (ranked.length) {
+      const best = ranked[0], worst = ranked[ranked.length - 1], word = side === 'long' ? 'longs' : 'shorts';
+      const bits = [];
+      if (best.e.d > 0) bits.push(`the biggest help was “${Backtest.FACTORS[best.k]}” (${pct(best.e.d, 2)} a trade)`);
+      if (worst.e.d < 0 && worst !== best) bits.push(`the biggest drag was “${Backtest.FACTORS[worst.k]}” (${pct(worst.e.d, 2)} a trade)`);
+      if (bits.length) out.push(`For ${word}, ${bits.join('; ')}.`);
+    }
+  }
+  return out;
+}
+
+function renderBacktest() {
+  if (S.mode !== 'bt') return;
+  $('#bt-years').value = String(S.btYears || 2);
+  renderBtProgress();
+  const sum = BT.sum;
+  $('#bt-hint').textContent = !haveAlpaca() ? 'Needs your free Alpaca keys (Setup): it downloads years of daily prices for about 560 tickers.'
+    : btBusy ? '' : `Takes about a minute or two: a 10–25 MB download, then the replay runs on your phone. Uses your ${S.goalPct}% goal, ${S.holdDays}-day hold and price filters.`;
+  if (!sum) { $('#bt-results').innerHTML = btBusy ? '' : '<div class="empty"><p>No backtest yet. Tap “Run backtest” to see how the scanner’s picks would have done.</p></div>'; return; }
+  const st = Backtest.stats, B = Backtest.BUCKETS.map(String);
+  const head = '<tr><th></th><th>Trades</th><th>Hit goal</th><th>Avg a trade</th></tr>';
+  const takes = btTakeaways(sum);
+  const lensTables = Object.keys(sum.lens).map(k => {
+    const L = sum.lens[k];
+    const rows = [['High (70+)', merged(L, ['70', '80', '90'])], ['Medium (50–69)', merged(L, ['50', '60'])], ['Low (under 50)', merged(L, ['0', '30'])]];
+    return `<h3 style="margin-top:14px;font-size:14px">${esc(LENS_INFO[k].label)}</h3><table class="bt-tbl">${head}${rows.map(([t, a]) => `<tr${thin(a)}><td>${t}</td>${statCells(a)}</tr>`).join('')}</table>`;
+  }).join('');
+  const regimeRows = side => ['2', '1', '0', '-1', '-2'].map(r => {
+    const a = sum.regime[side][r], all = sum.regimeAll[side][r];
+    const sa = st(a), sb = st(all);
+    if (!sb) return '';
+    return `<tr${thin(a)}><td>${REGIME_LABEL[r]}</td><td>${sa ? fmtN(sa.n) : '0'}</td><td class="${sa ? tone(sa.avg) : ''}">${sa ? pct(sa.avg, 2) : '—'}</td><td class="${tone(sb.avg)}">${pct(sb.avg, 2)}</td></tr>`;
+  }).join('');
+  const factorRows = side => Object.keys(Backtest.FACTORS).map(k => {
+    const f = sum.factors[side][k], a = st(f.yes), b = st(f.no), e = edgeOf(f.yes, f.no);
+    if (!a || !b) return '';
+    return `<tr${a.n < 50 ? ' class="thin"' : ''}><td>${esc(Backtest.FACTORS[k])}</td><td class="${tone(a.avg)}">${pct(a.avg, 2)}<small>${fmtN(a.n)}</small></td><td class="${tone(b.avg)}">${pct(b.avg, 2)}<small>${fmtN(b.n)}</small></td><td class="${e && e.real ? tone(e.d) : ''}">${e ? pct(e.d, 2) : '—'}<small>${e ? (e.real ? 'real' : 'noise') : 'too few'}</small></td></tr>`;
+  }).join('');
+  const years = Object.keys(sum.year).sort();
+  $('#bt-results').innerHTML = `
+    <section class="bt-sec">
+      <h3>What it found</h3>
+      <p>${shortDate(sum.from)} to ${shortDate(sum.to)} · every ${sum.step}th trading day · ${fmtN(sum.stocks)} stocks · ${fmtN(sum.evals)} stock-days scored · ${sum.goalPct}% goal in ${sum.holdDays} trading days · run ${esc(new Date(sum.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}</p>
+      ${takes.length ? `<ul class="bt-take">${takes.map(t => `<li>${t}</li>`).join('')}</ul>` : ''}
+      ${sum.goalPct !== S.goalPct || sum.holdDays !== S.holdDays ? `<p class="note">Your goal or hold has changed since this run. Run it again to test the new settings.</p>` : ''}
+    </section>
+    <section class="bt-sec">
+      <h3>Does confidence matter?</h3>
+      <p>Each stock-day graded by its best setup, the way “All setups” ranks them. Hit goal = reached your ${sum.goalPct}% before the stop. Avg a trade includes the losers and the trades that ran out of time.</p>
+      <table class="bt-tbl">${head}${B.map(k => `<tr${thin(sum.best[k])}><td>${BUCKET_LABEL[k]}</td>${statCells(sum.best[k])}</tr>`).join('')}
+        <tr class="base"><td>Buy every stock</td>${statCells(sum.base.long)}</tr>
+        <tr class="base"><td>Short every stock</td>${statCells(sum.base.short)}</tr></table>
+    </section>
+    <section class="bt-sec">
+      <h3>By setup</h3>
+      <p>Every stock-day scored under each setup, whether or not it was the best one.</p>
+      ${lensTables}
+    </section>
+    <section class="bt-sec">
+      <h3>By market trend</h3>
+      <p>Setups shown = confidence 50+. “Every stock” is the plain long (or short) with the same stop and goal.</p>
+      <h3 style="margin-top:12px;font-size:14px">Longs</h3>
+      <table class="bt-tbl"><tr><th>Market</th><th>Setups</th><th>Their avg</th><th>Every stock</th></tr>${regimeRows('long')}</table>
+      <h3 style="margin-top:14px;font-size:14px">Shorts</h3>
+      <table class="bt-tbl"><tr><th>Market</th><th>Setups</th><th>Their avg</th><th>Every stock</th></tr>${regimeRows('short')}</table>
+    </section>
+    <section class="bt-sec">
+      <h3>What helped and what hurt</h3>
+      <p>Among setups with confidence 50+: average a trade with and without each signal, and the difference. “Real” means the gap is bigger than about two standard errors; “noise” means it could easily be luck.</p>
+      <h3 style="margin-top:12px;font-size:14px">Longs</h3>
+      <table class="bt-tbl"><tr><th>Signal</th><th>With</th><th>Without</th><th>Edge</th></tr>${factorRows('long')}</table>
+      <h3 style="margin-top:14px;font-size:14px">Shorts</h3>
+      <table class="bt-tbl"><tr><th>Signal</th><th>With</th><th>Without</th><th>Edge</th></tr>${factorRows('short')}</table>
+    </section>
+    ${years.length > 1 ? `<section class="bt-sec">
+      <h3>Year by year</h3>
+      <p>Setups with confidence 50+. A real edge should show up most years, not just one.</p>
+      <table class="bt-tbl"><tr><th>Year</th><th>Long setups</th><th>Short setups</th></tr>${years.map(y => {
+        const l = st(sum.year[y].long), sh = st(sum.year[y].short);
+        return `<tr><td>${y}</td><td class="${l ? tone(l.avg) : ''}">${l ? `${pct(l.avg, 2)}<small>${fmtN(l.n)}</small>` : '—'}</td><td class="${sh ? tone(sh.avg) : ''}">${sh ? `${pct(sh.avg, 2)}<small>${fmtN(sh.n)}</small>` : '—'}</td></tr>`;
+      }).join('')}</table>
+    </section>` : ''}
+    <section class="bt-sec">
+      <h3>Read this before trusting it</h3>
+      <p>It tests today’s S&amp;P 500 and Nasdaq-100 members. Stocks that crashed out of the indexes aren’t in it, so longs look a little better and shorts a little worse than they really were (survivorship bias). It can’t see past earnings dates, so the earnings penalty isn’t applied. Entries are at the close of the scan day, with no commissions or slippage. Trades checked 5 days apart overlap during a 10-day hold, so “real” is a bit generous. Past results don’t promise future ones.</p>
+    </section>`;
+}
+$('#bt-run').addEventListener('click', runBacktest);
+$('#bt-stop').addEventListener('click', () => { btStop = true; });
+$('#bt-years').addEventListener('change', e => { S.btYears = Number(e.target.value) || 2; saveS(); });
 
 /* ---------- events ---------- */
 const num = (el, d) => { const v = parseFloat(el.value); return isFinite(v) && v >= 0 ? v : d; };
