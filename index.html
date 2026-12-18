@@ -322,6 +322,8 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
       <p>RSI near 52, rolling over but not oversold (20). Lagging the S&amp;P YTD (20). Negative 3-month momentum (25). Below a 50-day that's under the 200-day (20). Still well above the 52-week low, so room to fall and less squeeze risk (15).</p>
       <h3>Candlesticks and chart patterns</h3>
       <p>Each scan also reads the daily candles. Candlestick patterns from the last 3 days: bullish/bearish engulfing, hammer, shooting star, morning/evening star, three white soldiers/black crows, plus doji and inside days (indecision). Chart patterns: higher highs and higher lows (or the reverse), double bottoms and tops, breakouts and breakdowns from a tight 20-day range, and bull/bear flags. Support and resistance come from real swing highs and lows. A pattern pointing the trade's way adds a few confidence points, one pointing against it subtracts, capped at ±10. Patterns are weaker evidence than trend and momentum, so they nudge the score rather than drive it. The mini chart shows the last 40 days, the 20- and 50-day averages, support, resistance, your stop and target, and triangles where a pattern fired.</p>
+      <h3>One-day events and buyouts</h3>
+      <p>The scan finds each stock's biggest one-day move in the last six months. If most of its 3-month gain (or drop) came on that one day and it has gone sideways since, the momentum lenses take 20 points off: that's one event, not a trend. If a 15%+ jump was followed by weeks pinned in a tight range with much smaller daily moves, the classic shape of a pending cash buyout, confidence is capped at 15 and the card says so. Upside is capped near the deal price, and a broken deal can erase the jump.</p>
       <h3>Confidence and thesis</h3>
       <p>The big number on each card is confidence, not odds of profit. It blends the setup score with six checks: price vs the 50-day, the 50-day's direction, the last month's move, strength vs the S&amp;P, RSI not stretched, and the long-term trend (or, for reversals, whether the turn has started). It loses points for earnings inside your window, risk flags, a level sitting before the target, and mixed signals where the opposite trade scores almost as well. High is 70+, Medium 50–69. Results are sorted by confidence. The thesis is written from the same price data, so it knows nothing about news, guidance or the business.</p>
       <h3>Trade plan</h3>
@@ -430,7 +432,7 @@ const Engine = (() => {
       dollarVol: mean(v.slice(n - 50)) * price,
       atr: atr(h, l, c),
       // short-window fields for the Turnaround lens
-      v: 3,
+      v: 4,
       ma10: smaEnding(c, 10, n - 1),
       ma20: smaEnding(c, 20, n - 1),
       mom5: (price / c[n - 6] - 1) * 100,
@@ -440,6 +442,7 @@ const Engine = (() => {
       rsiMin10: Math.min(...rsiSeries(c).slice(-10)),
       pat: patterns(bars),
       chart: chartData(bars),
+      event: oneDayEvent(bars, atr(h, l, c)),
     };
   }
 
@@ -568,6 +571,27 @@ const Engine = (() => {
       ma20: seg.map((_, j) => r(smaEnding(c, 20, n - k + j))), ma50: seg.map((_, j) => r(smaEnding(c, 50, n - k + j))),
       start: n - k, d0: seg[0].d, d1: seg[k - 1].d,
     };
+  }
+
+
+  /* The biggest one-day move in the last ~6 months, and whether the stock has gone nowhere since.
+     pinned:   a 15%+ jump, then weeks stuck in a tight range with much smaller daily moves — the shape of a
+               pending cash buyout (price parks just under the deal price).
+     oneEvent: most of the 3-month move came on that one day and it has gone sideways since. */
+  function oneDayEvent(bars, atrNow) {
+    const n = bars.length, c = bars.map(b => b.c);
+    let j = -1, r = 0;
+    for (let i = n - 126; i < n; i++) { const x = c[i] / c[i - 1] - 1; if (Math.abs(x) > Math.abs(r)) { r = x; j = i; } }
+    const since = n - 1 - j, post = c.slice(j);
+    const postRange = (Math.max(...post) - Math.min(...post)) / mean(post);
+    const pre = bars.slice(Math.max(0, j - 31), j);
+    const preAtrPct = pre.length >= 16 ? atr(pre.map(b => b.h), pre.map(b => b.l), pre.map(b => b.c)) / c[j - 1] : NaN;
+    const atrPct = atrNow / c[n - 1];
+    const move3m = c[n - 1] / c[n - 64] - 1;
+    const share = since < 63 && Math.abs(move3m) > 0 ? Math.abs(r) / Math.abs(move3m) : 0;
+    const pinned = Math.abs(r) >= 0.15 && since >= 10 && postRange <= 0.08 && atrPct <= 0.012 && (!(preAtrPct > 0) || atrPct <= 0.6 * preAtrPct);
+    const oneEvent = !pinned && Math.abs(r) >= 0.1 && since >= 10 && since < 63 && postRange <= 0.1 && share >= 0.6 && Math.sign(r) === Math.sign(move3m);
+    return { ret: r * 100, dir: Math.sign(r), ago: since, date: bars[j].d, postRange: postRange * 100, atrPct: atrPct * 100, preAtrPct: preAtrPct * 100, pinned, oneEvent };
   }
 
   const rangePos = m => (m.high52 > m.low52 ? (m.price - m.low52) / (m.high52 - m.low52) : 0.5);
@@ -788,7 +812,16 @@ const Engine = (() => {
     else cons.push(`${goalLine}, so your ${p.goalPct}% goal is ${p.goalFit === 'stretch' ? 'a stretch' : 'unlikely'} in that time`);
     const pa = patternEffects(m.pat, dir);
     pros.push(...pa.pros); cons.push(...pa.cons);
-    const conf = Math.round(clamp(score * 0.55 + agree * 45 - pen + pa.adj, 0, 100));
+    const ev = m.event;
+    const evTxt = ev ? `${ev.ret > 0 ? '+' : ''}${ev.ret.toFixed(0)}% in one day (${ev.ago} trading days ago)` : '';
+    if (ev && ev.oneEvent && CONTINUATION[lensKey] && ev.dir === dir) {
+      pen += 20; cons.unshift(`Most of the 3-month move came from one day, ${evTxt}, and it has gone sideways since: that's one event, not a trend`);
+    }
+    let conf = Math.round(clamp(score * 0.55 + agree * 45 - pen + pa.adj, 0, 100));
+    if (ev && ev.pinned) {
+      cons.unshift(`Likely pending buyout: ${evTxt}, then pinned in a ${ev.postRange.toFixed(1)}% range with tiny daily moves. Upside is capped near the deal price, and if the deal breaks it can drop most of that jump`);
+      conf = Math.min(conf, 15);
+    }
     const level = conf >= 70 ? 'High' : conf >= 50 ? 'Medium' : 'Low';
 
     const above50 = m.price > m.ma50;
@@ -930,7 +963,7 @@ const Engine = (() => {
     return rows;
   }
 
-  return { rsi, atr, metrics, momentum, turnaround, downtrend, short, rollover: short, LENSES, plan, assess, patternEffects, stopLevelFor, rsiSeries, patterns, chartData, dayMetrics, dayPlan, dayAssess, daysUntil, parseCSV, rangePos, clamp };
+  return { rsi, atr, metrics, momentum, turnaround, downtrend, short, rollover: short, LENSES, plan, assess, patternEffects, oneDayEvent, stopLevelFor, rsiSeries, patterns, chartData, dayMetrics, dayPlan, dayAssess, daysUntil, parseCSV, rangePos, clamp };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
 
@@ -1100,7 +1133,7 @@ async function scan(force) {
     const today = localDay();
     const failedToday = s => C.errors[s] && C.errors[s].d === today;
     const pending = () => {
-      const t = targetList().filter(s => s !== 'SPY').filter(s => force || ((!C.data[s] || C.data[s].fetched !== today || (C.data[s].m.v || 0) < 3) && !failedToday(s)));
+      const t = targetList().filter(s => s !== 'SPY').filter(s => force || ((!C.data[s] || C.data[s].fetched !== today || (C.data[s].m.v || 0) < 4) && !failedToday(s)));
       if (!C.bench || C.bench.fetched !== today || force) t.unshift('SPY');
       return t;
     };
@@ -1266,7 +1299,7 @@ function rowsForLens() {
     const d = C.data[sym];
     if (!d) continue;
     const m = d.m;
-    if ((m.v || 0) < 3) continue; // scanned by an older version: needs a rescan for the new fields
+    if ((m.v || 0) < 4) continue; // scanned by an older version: needs a rescan for the new fields
     if (m.price < S.minPrice || m.dollarVol < S.minDolVolM * 1e6) continue;
     const earnDate = C.earn.map[sym];
     const earnDays = earnDate ? Engine.daysUntil(earnDate) : null;
@@ -1302,6 +1335,8 @@ function card(r) {
   const rsiPos = Engine.clamp(m.rsi, 0, 100);
   const rangePct = Engine.rangePos(m) * 100;
   const allTags = [...tags, ...patTags(m, p.side)];
+  if (m.event && m.event.pinned) allTags.unshift({ t: `Likely buyout: pinned since ${m.event.ret > 0 ? '+' : ''}${m.event.ret.toFixed(0)}% jump`, k: 'risk' });
+  else if (m.event && m.event.oneEvent) allTags.unshift({ t: `One-day ${m.event.ret > 0 ? 'jump' : 'drop'}, flat since`, k: 'risk' });
   if (r.earnSoon) allTags.unshift({ t: r.earnDays === 0 ? 'Earnings today' : `Earnings in ${r.earnDays} day${r.earnDays === 1 ? '' : 's'}`, k: 'risk' });
   const sideWord = p.side === 'long' ? 'Long' : 'Short';
   const wallBeyondGoal = p.wall && (p.side === 'long' ? p.wall.v >= p.goalPrice : p.wall.v <= p.goalPrice);
@@ -1457,7 +1492,7 @@ function render() {
   $('#uni-watch').checked = S.universe === 'watch';
   $('#uni-index-n').textContent = C.uni.list.length ? `${C.uni.list.length} stocks` : 'about 600 stocks';
   $('#uni-watch-n').textContent = `${S.watch.length} stock${S.watch.length === 1 ? '' : 's'}`;
-  const stale = list.filter(s => (!C.data[s] || C.data[s].fetched !== localDay() || (C.data[s].m.v || 0) < 3) && !(C.errors[s] && C.errors[s].d === localDay())).length;
+  const stale = list.filter(s => (!C.data[s] || C.data[s].fetched !== localDay() || (C.data[s].m.v || 0) < 4) && !(C.errors[s] && C.errors[s].d === localDay())).length;
   $('#scan-eta').textContent = scanning ? '' :
     !list.length && S.universe === 'index' ? (haveAlpaca() ? 'About 600 stocks · about 1 min with Alpaca' : 'About 600 stocks · about 80 min on Twelve Data') :
     stale === 0 && list.length ? 'All up to date for today.' :
