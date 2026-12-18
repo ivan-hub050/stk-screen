@@ -24,7 +24,7 @@ a{color:var(--amber)}
 .muted{color:var(--muted)}
 .up{color:var(--bull)}.dn{color:var(--bear)}
 button,input,select,textarea{font:inherit;color:inherit}
-input[type=text],input[type=password],input[type=number],textarea{width:100%;background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:16px}
+input[type=text],input[type=password],input[type=number],input[type=search],textarea{width:100%;background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:16px}
 input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 .btn{min-height:44px;padding:0 18px;border-radius:9px;border:1px solid var(--line);background:transparent;font-family:var(--disp);font-weight:600;font-size:15px;cursor:pointer}
 .btn.primary{background:var(--amber);border-color:var(--amber);color:#0B0E13}
@@ -188,9 +188,42 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
   <section aria-label="Results">
     <div class="rhead">
       <h2>Ranked setups</h2>
-      <label class="check"><input type="checkbox" id="hide-earn"> Hide earnings within <span id="hide-earn-days">14</span> days</label>
-      <label class="check"><input type="checkbox" id="goal-only"> Only setups that fit my <span id="goal-only-pct">5</span>% goal</label>
       <span id="count"></span>
+    </div>
+    <div id="fslot-swing">
+      <style>
+      .frow{display:flex;gap:8px}
+      .frow input{flex:1;-webkit-appearance:none;appearance:none}
+      #f-toggle[aria-expanded=true]{border-color:var(--amber)}
+      .fchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+      .fchips:empty{display:none}
+      .fchip{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 6px 0 12px;border-radius:18px;border:1px solid var(--amber);background:transparent;color:var(--ink);font-family:var(--disp);font-weight:600;font-size:13px;cursor:pointer}
+      .fchip b{font-size:17px;line-height:1;color:var(--muted);padding:0 4px}
+      .fpanel{margin-top:10px;padding:4px 14px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+      select{width:100%;min-height:44px;background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:16px;color:var(--ink)}
+      select:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+      #f-clear{margin-top:10px}
+      .addq{margin-top:12px}
+      </style>
+      <div id="fbar" style="margin-bottom:12px">
+        <div class="frow">
+          <input type="search" id="q" placeholder="Ticker or name" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Search ticker or company">
+          <button class="btn" id="f-toggle" aria-expanded="false" aria-controls="f-panel">Filters</button>
+        </div>
+        <div id="f-chips" class="fchips"></div>
+        <div id="f-panel" class="fpanel" hidden>
+          <div class="grid2">
+            <label class="field"><span>Confidence</span><select id="f-conf"><option value="any">Any</option><option value="med">Medium+</option><option value="high">High only</option></select></label>
+            <label class="field"><span>Direction</span><select id="f-dir"><option value="any">Both</option><option value="long">Long only</option><option value="short">Short only</option></select></label>
+            <label class="field"><span>Sector</span><select id="f-sector"><option value="">All sectors</option></select></label>
+            <label class="field"><span>Chart pattern</span><select id="f-pat"><option value="any">Any</option><option value="backs">Backs the trade</option><option value="confirmed">Confirmed</option><option value="clean">None against it</option></select></label>
+            <label class="field"><span>Max share price ($)</span><input type="number" id="f-maxp" min="0" step="10" inputmode="decimal" placeholder="No limit"></label>
+          </div>
+          <label class="check swing-only"><input type="checkbox" id="hide-earn"> Hide earnings within <span id="hide-earn-days">14</span> days</label>
+          <label class="check swing-only"><input type="checkbox" id="goal-only"> Only setups that fit my <span id="goal-only-pct">5</span>% goal</label>
+          <button class="btn" id="f-clear">Clear all filters</button>
+        </div>
+      </div>
     </div>
     <div id="results"></div>
     <button class="btn" id="more" hidden></button>
@@ -215,15 +248,13 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-vi
         <span id="movers-at" class="muted" style="font-size:12.5px"></span>
       </div>
       <p>Top 50 S&amp;P 500 and Nasdaq-100 stocks by today’s move, ranked by how well they set up for a day trade. Prices run 15 minutes behind, so check the live quote in your broker before you enter.</p>
-      <div class="seg" role="group" aria-label="Direction">
-        <button data-daydir="all" aria-pressed="true">All</button>
-        <button data-daydir="up" aria-pressed="false">▲ Up</button>
-        <button data-daydir="down" aria-pressed="false">▼ Down</button>
+      <div class="seg" role="group" aria-label="Sort">
         <button data-daysort="conf" aria-pressed="true">Best setups first</button>
         <button data-daysort="move" aria-pressed="false">Biggest moves first</button>
       </div>
     </section>
     <div class="rhead"><h2>Today’s movers</h2><span id="day-count"></span></div>
+    <div id="fslot-day"></div>
     <div id="day-results"></div>
   </div>
 
@@ -939,7 +970,8 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 
 const S = load('tscan.settings', {
   tdKey: '', avKey: '', invest: 5000, goalPct: 5, holdDays: 10, goalOnly: false, minPrice: 10, minDolVolM: 20,
-  universe: 'index', watch: [], lens: 'all', hideEarn: false, apKey: '', apSecret: '', mode: 'swing', dayDir: 'all', daySort: 'conf', dayGoalPct: 1,
+  universe: 'index', watch: [], lens: 'all', hideEarn: false, apKey: '', apSecret: '', mode: 'swing', daySort: 'conf', dayGoalPct: 1,
+  f: { conf: 'any', dir: 'any', sector: '', pat: 'any', maxp: 0 },
 });
 if (S.lens === 'short') S.lens = 'rollover';          // renamed from the first version
 delete S.risk; delete S.windowDays;                   // replaced by invest / holdDays
@@ -1044,7 +1076,8 @@ const creditsLeft = () => (C.credits.day === utcDay() ? DAILY_CAP - C.credits.n 
 let scanning = false, stopAsked = false, wake = null, prog = null;
 
 function targetList() {
-  return S.universe === 'watch' ? S.watch.slice() : C.uni.list.slice();
+  // the full list always includes your watchlist, so any ticker you add gets scanned too
+  return S.universe === 'watch' ? S.watch.slice() : [...new Set([...C.uni.list, ...S.watch])];
 }
 
 function store(sym, m, today) {
@@ -1246,6 +1279,7 @@ function rowsForLens() {
       if (!best || a.conf > best.a.conf || (a.conf === best.a.conf && r.score > best.score)) best = { ...r, lens: k, plan, a };
     }
     if (S.goalOnly && best.plan.goalFit !== 'fits') continue;
+    if (!passes(sym, Engine.LENSES[best.lens].side, best.a.conf, m.pat, m.price)) continue;
     out.push({ sym, m, score: best.score, tags: best.tags, lens: best.lens, earnDate, earnDays, earnSoon, plan: best.plan, a: best.a });
   }
   return out.sort((x, y) => y.a.conf - x.a.conf || y.score - x.score);
@@ -1434,6 +1468,7 @@ function render() {
     $('#prog-text').textContent = `${prog.done} of ${prog.total}${prog.last ? ` · last: ${prog.last}` : ''} · ${haveAlpaca() ? 'should take about a minute' : `about ${Math.ceil(left / BATCH)} min left`} · keep this screen open`;
   }
 
+  renderFilters();
   // lens tabs
   document.querySelectorAll('[data-lens]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lens === S.lens)));
   $('#lens-blurb').textContent = LENS_INFO[S.lens].blurb;
@@ -1445,12 +1480,12 @@ function render() {
   // results
   const rows = rowsForLens();
   const errs = Object.keys(C.errors).length;
-  $('#count').textContent = C.bench ? `${rows.length} pass your filters${errs ? ` · ${errs} couldn’t load` : ''}` : '';
+  $('#count').textContent = C.bench ? `${rows.length} ${activeFilters().length ? 'match your search and filters' : 'pass your filters'}${errs ? ` · ${errs} couldn’t load` : ''}` : '';
   $('#results').innerHTML = !C.bench
     ? `<div class="empty"><p>Your ranked setups show up here as the scan runs — best first, each with an entry, stop and target.</p></div>`
     : rows.length
       ? rows.slice(0, shown).map(card).join('')
-      : `<div class="empty"><p>${S.universe === 'watch' && !S.watch.length ? 'Your watchlist is empty. Add tickers above, or star them from a full scan.' : 'Nothing passes your filters yet. Lower the minimum price or dollar volume in Setup, or let the scan finish.'}</p></div>`;
+      : `<div class="empty"><p>${query ? `Nothing matches “${esc(query)}” with your current filters.` : S.universe === 'watch' && !S.watch.length ? 'Your watchlist is empty. Add tickers above, or star them from a full scan.' : activeFilters().length ? 'Nothing passes your filters. Loosen them or tap Clear all filters.' : 'Nothing passes your filters yet. Lower the minimum price or dollar volume in Setup, or let the scan finish.'}</p>${query ? searchMiss() : ''}</div>`;
   $('#more').hidden = rows.length <= shown;
   $('#more').textContent = `Show ${Math.min(25, rows.length - shown)} more`;
   $('#err-list').textContent = errs ? Object.entries(C.errors).slice(0, 40).map(([s, e]) => `${s}: ${e.m || e}`).join('\n') : '';
@@ -1469,6 +1504,80 @@ function render() {
     : 'Without this key, earnings dates aren’t flagged.';
 }
 
+
+
+/* ---------- search and filters (shared by both tabs) ---------- */
+let query = '';
+function passes(sym, side, conf, pat, price) {
+  const f = S.f;
+  if (query) {
+    const q = query.toUpperCase(), meta = C.uni.meta[sym] || {};
+    if (!sym.includes(q) && !(meta.n || '').toUpperCase().includes(q)) return false;
+  }
+  if (f.conf === 'high' && conf < 70) return false;
+  if (f.conf === 'med' && conf < 50) return false;
+  if (f.dir !== 'any' && f.dir !== side) return false;
+  if (f.sector && (C.uni.meta[sym] || {}).s !== f.sector) return false;
+  if (f.maxp > 0 && price > f.maxp) return false;
+  if (f.pat !== 'any') {
+    const dir = side === 'long' ? 1 : -1, list = pat && pat.list ? pat.list : [];
+    if (f.pat === 'backs' && !list.some(x => x.dir === dir)) return false;
+    if (f.pat === 'confirmed' && !list.some(x => x.dir === dir && x.strength === 'confirmed')) return false;
+    if (f.pat === 'clean' && list.some(x => x.dir === -dir)) return false;
+  }
+  return true;
+}
+
+const F_LABEL = {
+  conf: { med: 'Medium+ confidence', high: 'High confidence' },
+  dir: { long: 'Long only', short: 'Short only' },
+  pat: { backs: 'Pattern backs it', confirmed: 'Confirmed pattern', clean: 'No pattern against' },
+};
+function activeFilters() {
+  const f = S.f, out = [];
+  if (query) out.push({ k: 'q', t: `“${query}”` });
+  if (f.conf !== 'any') out.push({ k: 'conf', t: F_LABEL.conf[f.conf] });
+  if (f.dir !== 'any') out.push({ k: 'dir', t: F_LABEL.dir[f.dir] });
+  if (f.sector) out.push({ k: 'sector', t: f.sector });
+  if (f.pat !== 'any') out.push({ k: 'pat', t: F_LABEL.pat[f.pat] });
+  if (f.maxp > 0) out.push({ k: 'maxp', t: `Under $${money(f.maxp)}` });
+  if (S.mode === 'swing' && S.hideEarn) out.push({ k: 'hideEarn', t: 'No earnings soon' });
+  if (S.mode === 'swing' && S.goalOnly) out.push({ k: 'goalOnly', t: `Fits ${S.goalPct}% goal` });
+  return out;
+}
+function clearFilter(k) {
+  if (k === 'q') { query = ''; $('#q').value = ''; }
+  else if (k === 'hideEarn' || k === 'goalOnly') S[k] = false;
+  else S.f[k] = k === 'maxp' ? 0 : k === 'sector' ? '' : 'any';
+  shown = 25; saveS(); render();
+}
+
+let sectorCount = -1;
+function renderFilters() {
+  const slot = S.mode === 'day' ? $('#fslot-day') : $('#fslot-swing');
+  if ($('#fbar').parentNode !== slot) slot.appendChild($('#fbar'));
+  document.querySelectorAll('.swing-only').forEach(el => { el.hidden = S.mode === 'day'; });
+  const sectors = [...new Set(Object.values(C.uni.meta || {}).map(x => x.s).filter(Boolean))].sort();
+  if (sectors.length !== sectorCount) {
+    sectorCount = sectors.length;
+    $('#f-sector').innerHTML = '<option value="">All sectors</option>' + sectors.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  }
+  $('#f-conf').value = S.f.conf; $('#f-dir').value = S.f.dir; $('#f-sector').value = S.f.sector;
+  $('#f-pat').value = S.f.pat; $('#f-maxp').value = S.f.maxp > 0 ? S.f.maxp : '';
+  const act = activeFilters();
+  const n = act.filter(a => a.k !== 'q').length;
+  $('#f-toggle').textContent = n ? `Filters (${n})` : 'Filters';
+  $('#f-chips').innerHTML = act.map(a => `<button class="fchip" data-fclear="${a.k}" aria-label="Remove filter ${esc(a.t)}">${esc(a.t)}<b>×</b></button>`).join('');
+}
+
+// Empty state for a search: offer to add a ticker that isn't in the results
+function searchMiss() {
+  const q = query.toUpperCase();
+  if (!/^[A-Z][A-Z.\-]{0,5}$/.test(q)) return '';
+  const known = C.data[q] || C.uni.list.includes(q) || S.watch.includes(q);
+  if (C.data[q]) return '<p class="muted" style="margin-top:8px">It’s in your scan, but your other filters hide it. Clear them to see it.</p>';
+  return `<button class="btn primary addq" data-addq="${esc(q)}">${known ? `Scan ${esc(q)} now` : `Add ${esc(q)} to watchlist and scan it`}</button>`;
+}
 
 /* ---------- day movers render ---------- */
 function dayCard(sym, dm, news) {
@@ -1544,27 +1653,24 @@ function renderDay() {
   $('#swing-view').hidden = day;
   $('#day-view').hidden = !day;
   if (!day) return;
-  document.querySelectorAll('[data-daydir]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.daydir === S.dayDir)));
   document.querySelectorAll('[data-daysort]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.daysort === S.daySort)));
   $('#movers-btn').textContent = moversBusy ? 'Loading…' : C.day.at ? 'Refresh movers' : 'Load today’s movers';
   $('#movers-btn').disabled = moversBusy;
   const age = C.day.at ? Math.round((Date.now() - C.day.at) / 60e3) : null;
   $('#movers-at').textContent = age === null ? '' : age < 1 ? 'Updated just now' : `Updated ${age} min ago`;
-  let rows = Object.entries(C.day.rows || {});
-  if (S.dayDir === 'up') rows = rows.filter(([, d]) => d.change >= 0);
-  if (S.dayDir === 'down') rows = rows.filter(([, d]) => d.change < 0);
+  const rows = Object.entries(C.day.rows || {});
   const scored = rows.map(([sym, dm]) => {
     const html = dayCard(sym, dm, C.day.news[sym]);
     const conf = Engine.dayAssess(sym, dm, Engine.dayPlan(dm, S.invest, S.dayGoalPct), C.data[sym] && C.data[sym].m.pat).conf;
     return { sym, dm, html, conf };
-  });
+  }).filter(r => passes(r.sym, r.dm.change >= 0 ? 'long' : 'short', r.conf, C.data[r.sym] && C.data[r.sym].m.pat, r.dm.last));
   scored.sort((a, b) => S.daySort === 'move' ? Math.abs(b.dm.change) - Math.abs(a.dm.change) : b.conf - a.conf || Math.abs(b.dm.change) - Math.abs(a.dm.change));
   const hi = scored.filter(r => r.conf >= 70).length;
   $('#day-count').textContent = C.day.at ? `${scored.length} shown · ${hi} high confidence${Object.keys(C.data).length ? '' : ' · run a swing scan once to add trend and normal volume'}` : '';
   $('#day-results').innerHTML = !haveAlpaca()
     ? `<div class="empty"><p>Day movers need a free Alpaca account. Add your Key ID and Secret in Setup below.</p></div>`
     : !C.day.at ? `<div class="empty"><p>Tap “Load today’s movers” to pull the 50 biggest S&amp;P 500 and Nasdaq-100 moves.</p></div>`
-    : scored.length ? scored.map(r => r.html).join('') : `<div class="empty"><p>No movers in this direction pass your price and volume filters.</p></div>`;
+    : scored.length ? scored.map(r => r.html).join('') : `<div class="empty"><p>${query ? `“${esc(query)}” isn’t among today’s top 50 movers with these filters.` : 'No movers pass your filters. Loosen them or tap Clear all filters.'}</p></div>`;
 }
 
 function openPanel(id) { const el = document.getElementById(id); if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
@@ -1575,11 +1681,21 @@ $('#td-key').addEventListener('change', e => { S.tdKey = e.target.value.trim(); 
 $('#ap-key').addEventListener('change', e => { S.apKey = e.target.value.trim(); saveS(); render(); });
 $('#ap-secret').addEventListener('change', e => { S.apSecret = e.target.value.trim(); saveS(); render(); });
 $('#movers-btn').addEventListener('click', loadMovers);
+let qTimer = null;
+$('#q').addEventListener('input', e => { clearTimeout(qTimer); qTimer = setTimeout(() => { query = e.target.value.trim(); shown = 25; render(); }, 150); });
+$('#f-toggle').addEventListener('click', () => { const p = $('#f-panel'); p.hidden = !p.hidden; $('#f-toggle').setAttribute('aria-expanded', String(!p.hidden)); });
+for (const [id, key] of [['#f-conf', 'conf'], ['#f-dir', 'dir'], ['#f-sector', 'sector'], ['#f-pat', 'pat']]) {
+  $(id).addEventListener('change', e => { S.f[key] = e.target.value; shown = 25; saveS(); render(); });
+}
+$('#f-maxp').addEventListener('change', e => { S.f.maxp = num(e.target, 0); shown = 25; saveS(); render(); });
+$('#f-clear').addEventListener('click', () => {
+  query = ''; $('#q').value = ''; S.f = { conf: 'any', dir: 'any', sector: '', pat: 'any', maxp: 0 }; S.hideEarn = false; S.goalOnly = false;
+  shown = 25; saveS(); render();
+});
 document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
   S.mode = b.dataset.mode; saveS(); render();
   if (S.mode === 'day' && haveAlpaca() && Date.now() - C.day.at > 5 * 60e3) loadMovers();
 }));
-document.querySelectorAll('[data-daydir]').forEach(b => b.addEventListener('click', () => { S.dayDir = b.dataset.daydir; saveS(); render(); }));
 document.querySelectorAll('[data-daysort]').forEach(b => b.addEventListener('click', () => { S.daySort = b.dataset.daysort; saveS(); render(); }));
 $('#av-key').addEventListener('change', e => { S.avKey = e.target.value.trim(); C.earn.day = ''; saveS(); saveC(); render(); });
 $('#invest').addEventListener('change', e => { S.invest = num(e.target, 5000); saveS(); render(); });
@@ -1606,6 +1722,14 @@ document.addEventListener('click', e => {
     const s = star.dataset.star;
     S.watch = S.watch.includes(s) ? S.watch.filter(x => x !== s) : [...S.watch, s];
     saveS(); render();
+  }
+  const fc = e.target.closest('[data-fclear]');
+  if (fc) clearFilter(fc.dataset.fclear);
+  const aq = e.target.closest('[data-addq]');
+  if (aq) {
+    const t = aq.dataset.addq;
+    if (!S.watch.includes(t)) S.watch = [...S.watch, t];
+    saveS(); render(); scan(false);
   }
   const dis = e.target.closest('[data-dismiss]');
   if (dis) { notes.splice(+dis.dataset.dismiss, 1); renderNotes(); }
